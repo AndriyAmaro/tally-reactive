@@ -18,7 +18,7 @@ from decimal import Decimal
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-LEDGER_URL = "https://raw.githubusercontent.com/AndriyAmaro/tally-desk/otari/ledger/ledger.jsonl"
+LEDGER_BASE = "https://raw.githubusercontent.com/AndriyAmaro/tally-desk/otari/ledger/"
 # Binance public market data mirror: same prices as api.binance.com, without its geographic block on cloud IPs.
 PRICE_URL = "https://data-api.binance.vision/api/v3/ticker/price?symbol={}"
 SYMBOLS = ("BTCUSDT", "ETHUSDT", "SOLUSDT")
@@ -69,13 +69,22 @@ class Chain:
         return json.loads(out.stdout)["transactionHash"]
 
 
+def pending_dossiers(last: int) -> list[dict]:
+    """Dossiers the board has not seen. The 105-byte head file says if there is any; the 107 KB head dossier
+    covers the usual case of one new cycle; only a gap of two or more reads the whole 46 MB ledger."""
+    head = get_json(LEDGER_BASE + "head.json")
+    start = max(last + 1, FIRST_SEQ)
+    if head["seq"] < start:
+        return []
+    if head["seq"] == start:
+        return [get_json(LEDGER_BASE + "head-dossier.json")]
+    return [d for d in map(json.loads, get_json(LEDGER_BASE + "ledger.jsonl").splitlines()) if d["seq"] >= start]
+
+
 def publish_verdicts(chain: Chain) -> int:
     last = int(chain.call(chain.dep["board"], "lastSeq()(uint256)").split()[0])
     sent = 0
-    for line in get_json(LEDGER_URL).splitlines():
-        d = json.loads(line)
-        if d["seq"] < max(last + 1, FIRST_SEQ):
-            continue
+    for d in pending_dossiers(last):
         v, symbol = d["verdict"], d["evidence"]["symbol"]
         action = ACTIONS[v["action"]]
         levels = (fixed(v["entry"]), fixed(v["stop"]), fixed(v["take_profit"]), fixed(v["size"])) if action in (1, 2) else (0, 0, 0, 0)

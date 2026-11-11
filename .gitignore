@@ -4,3 +4,5 @@ broadcast/
 .env
 *.key
 deployer.json
+__pycache__/
+*.pyc

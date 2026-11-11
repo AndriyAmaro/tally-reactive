@@ -11,6 +11,7 @@ contract PriceFeed {
     error NotReporter();
     error BadPrice();
     error MoveTooSmall(uint256 last, uint256 price);
+    error ZeroAddress();
 
     uint256 public constant MIN_MOVE_BPS = 20; // 0.20%
     uint256 public constant HEARTBEAT = 1 hours;
@@ -20,6 +21,7 @@ contract PriceFeed {
     mapping(bytes32 => uint256) public updatedAt;
 
     constructor(address reporter_) {
+        if (reporter_ == address(0)) revert ZeroAddress();
         reporter = reporter_;
     }
 

@@ -39,6 +39,7 @@ contract TallyReactive is AbstractReactive {
     error NotOwner();
     error VaultAlreadySet();
     error UnexpectedLog();
+    error ZeroAddress();
 
     uint256 public constant VERDICT_TOPIC =
         uint256(keccak256("VerdictSealed(uint256,bytes32,uint8,uint256,uint256,uint256,uint256,bytes32)"));
@@ -64,6 +65,7 @@ contract TallyReactive is AbstractReactive {
     mapping(bytes32 => uint256[]) private _live; // seqs per symbol that the vault has not finished yet
 
     constructor(uint256 chainId_, address board_, address feed_) payable {
+        if (board_ == address(0) || feed_ == address(0)) revert ZeroAddress();
         owner = msg.sender;
         chainId = chainId_;
         board = board_;
@@ -184,5 +186,10 @@ contract TallyReactive is AbstractReactive {
     /// @notice Pays any debt to the system contract from this contract's balance; anyone may call it.
     function coverDebt() external {
         _coverDebt();
+    }
+
+    /// @notice Returns unspent lREACT to the owner (for example when the deployment is retired).
+    function withdraw(uint256 amount) external onlyOwner {
+        _pay(payable(owner), amount);
     }
 }

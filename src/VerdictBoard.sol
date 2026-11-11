@@ -22,11 +22,13 @@ contract VerdictBoard {
     error NotPublisher();
     error StaleSeq(uint256 seq, uint256 lastSeq);
     error BadVerdict();
+    error ZeroAddress();
 
     address public immutable publisher;
     uint256 public lastSeq;
 
     constructor(address publisher_) {
+        if (publisher_ == address(0)) revert ZeroAddress();
         publisher = publisher_;
     }
 

@@ -41,8 +41,11 @@ library Verdicts {
 
     /// @notice Paper result of closing at `exit`: (exit - entry) * direction * size, the ledger's own formula.
     function pnl(uint8 side, uint256 entry, uint256 exit, uint256 size) internal pure returns (int256) {
+        // Prices and sizes are 8-decimal market values, far below 2**255, so these casts are lossless.
+        // forge-lint: disable-next-line(unsafe-typecast)
         int256 move = int256(exit) - int256(entry);
         if (side == SHORT) move = -move;
+        // forge-lint: disable-next-line(unsafe-typecast)
         return move * int256(size) / int256(SCALE);
     }
 }

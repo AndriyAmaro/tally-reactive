@@ -177,6 +177,24 @@ contract TallyLoopTest is LoopSim {
         reactive.react(log_);
     }
 
+    function test_unspent_funds_go_back_to_the_owner_only() public {
+        vm.deal(address(reactive), 1 ether);
+        vm.deal(address(vault), 1 ether);
+        address stranger = makeAddr("stranger");
+        vm.startPrank(stranger);
+        vm.expectRevert(TallyReactive.NotOwner.selector);
+        reactive.withdraw(1 ether);
+        vm.expectRevert(PaperVault.NotOwner.selector);
+        vault.withdraw(1 ether);
+        vm.stopPrank();
+        uint256 before = address(this).balance;
+        reactive.withdraw(0.4 ether);
+        vault.withdraw(0.6 ether);
+        assertEq(address(this).balance - before, 1 ether);
+    }
+
+    receive() external payable {}
+
     function test_the_vault_is_wired_once_and_by_the_owner_only() public {
         vm.expectRevert(TallyReactive.VaultAlreadySet.selector);
         reactive.setVault(address(1));

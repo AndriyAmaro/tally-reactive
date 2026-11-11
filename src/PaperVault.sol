@@ -46,17 +46,23 @@ contract PaperVault is AbstractCallback {
     );
     event CloseIgnored(uint256 indexed seq, bytes32 indexed symbol);
 
+    error NotOwner();
+    error ZeroAddress();
+
     uint8 public constant REJECT_DUPLICATE = 1;
     uint8 public constant REJECT_BAD_LEVELS = 2;
 
     PriceFeed public immutable feed;
+    address public immutable owner;
     mapping(uint256 => Position) public positions;
     int256 public realizedPnl;
     uint256 public openedCount;
     uint256 public closedCount;
 
     constructor(IPayable proxy_, address reactive_, PriceFeed feed_) payable AbstractCallback(proxy_, reactive_) {
+        if (address(feed_) == address(0)) revert ZeroAddress();
         feed = feed_;
+        owner = msg.sender;
     }
 
     function open(
@@ -105,5 +111,11 @@ contract PaperVault is AbstractCallback {
     /// @notice Pays any debt to the callback proxy from this contract's balance; anyone may call it.
     function coverDebt() external {
         _coverDebt();
+    }
+
+    /// @notice Returns unspent gas money to the owner (for example when the deployment is retired).
+    function withdraw(uint256 amount) external {
+        if (msg.sender != owner) revert NotOwner();
+        _pay(payable(owner), amount);
     }
 }

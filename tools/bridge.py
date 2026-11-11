@@ -2,7 +2,7 @@
 """Off-chain half of the loop: carries sealed Tally Desk verdicts and market prices onto the destination chain.
 
   python3 tools/bridge.py verdicts            publish every sealed verdict newer than the board's last one
-  python3 tools/bridge.py prices              report BTC, ETH and SOL when they moved >= 0.20% (or the last is 1 h old)
+  python3 tools/bridge.py prices              report a symbol with live positions after a >= 0.20% move (or 1 h)
   python3 tools/bridge.py run --every 15      both, forever: prices every 15 s, verdicts every 5 min
 
 The bridge decides nothing. It copies what the ledger sealed and what the exchange printed; every decision to open
@@ -19,7 +19,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 LEDGER_URL = "https://raw.githubusercontent.com/AndriyAmaro/tally-desk/otari/ledger/ledger.jsonl"
-PRICE_URL = "https://api.binance.com/api/v3/ticker/price?symbol={}"
+# Binance public market data mirror: same prices as api.binance.com, without its geographic block on cloud IPs.
+PRICE_URL = "https://data-api.binance.vision/api/v3/ticker/price?symbol={}"
 SYMBOLS = ("BTCUSDT", "ETHUSDT", "SOLUSDT")
 ACTIONS = {"FLAT": 0, "LONG": 1, "SHORT": 2, "WATCH_REVERSAL": 3}
 FIRST_SEQ = 841  # the board starts with the ledger's state on the day it was deployed, not its whole history
@@ -27,7 +28,7 @@ MIN_MOVE_BPS, HEARTBEAT_S = 20, 3600
 KEY_FILE = Path.home() / ".config/tally-reactive/deployer.json"
 CAST = str(Path.home() / ".foundry/bin/cast")
 RPC = {"base_sepolia": "https://sepolia.base.org", "unichain_sepolia": "https://sepolia.unichain.org",
-       "sepolia": "https://ethereum-sepolia-rpc.publicnode.com"}
+       "sepolia": "https://ethereum-sepolia-rpc.publicnode.com", "lasna": "https://lasna-rpc.rnk.dev/"}
 
 
 def fixed(value) -> int:
@@ -52,9 +53,13 @@ class Chain:
         data = json.loads(KEY_FILE.read_text())["data"]
         self._key = (data[0] if isinstance(data, list) else data)["private_key"]
 
-    def call(self, to: str, sig: str, *args) -> str:
-        return subprocess.run([CAST, "call", to, sig, *map(str, args), "--rpc-url", self.rpc],
-                              capture_output=True, text=True, check=True).stdout.split()[0]
+    def call(self, to: str, sig: str, *args, rpc: str | None = None) -> str:
+        return subprocess.run([CAST, "call", to, sig, *map(str, args), "--rpc-url", rpc or self.rpc],
+                              capture_output=True, text=True, check=True).stdout.strip()
+
+    def live(self, symbol: str) -> bool:
+        """True when the reactive contract still follows a position on this symbol; only then a price matters."""
+        return self.call(self.dep["reactive"], "live(bytes32)(uint256[])", symbol32(symbol), rpc=RPC["lasna"]) != "[]"
 
     def send(self, to: str, sig: str, *args) -> str:
         out = subprocess.run([CAST, "send", to, sig, *map(str, args), "--rpc-url", self.rpc, "--private-key", self._key,
@@ -65,7 +70,7 @@ class Chain:
 
 
 def publish_verdicts(chain: Chain) -> int:
-    last = int(chain.call(chain.dep["board"], "lastSeq()(uint256)"))
+    last = int(chain.call(chain.dep["board"], "lastSeq()(uint256)").split()[0])
     sent = 0
     for line in get_json(LEDGER_URL).splitlines():
         d = json.loads(line)
@@ -84,9 +89,11 @@ def publish_verdicts(chain: Chain) -> int:
 def report_prices(chain: Chain) -> int:
     sent, now = 0, int(time.time())
     for symbol in SYMBOLS:
+        if not chain.live(symbol):  # no open position on it: a price would cost a reactive transaction for nothing
+            continue
         price = fixed(get_json(PRICE_URL.format(symbol))["price"])
-        last = int(chain.call(chain.dep["feed"], "priceOf(bytes32)(uint256)", symbol32(symbol)))
-        updated = int(chain.call(chain.dep["feed"], "updatedAt(bytes32)(uint256)", symbol32(symbol)))
+        last = int(chain.call(chain.dep["feed"], "priceOf(bytes32)(uint256)", symbol32(symbol)).split()[0])
+        updated = int(chain.call(chain.dep["feed"], "updatedAt(bytes32)(uint256)", symbol32(symbol)).split()[0])
         moved = last == 0 or abs(price - last) * 10_000 // last >= MIN_MOVE_BPS
         if not moved and now < updated + HEARTBEAT_S:
             continue
@@ -99,7 +106,7 @@ def report_prices(chain: Chain) -> int:
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("what", choices=["verdicts", "prices", "run"])
-    ap.add_argument("--net", default="base_sepolia", choices=list(RPC))
+    ap.add_argument("--net", default="base_sepolia", choices=[n for n in RPC if n != "lasna"])
     ap.add_argument("--every", type=float, default=15.0, help="seconds between price checks in run mode")
     args = ap.parse_args()
     chain = Chain(args.net)

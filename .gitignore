@@ -6,3 +6,4 @@ broadcast/
 deployer.json
 __pycache__/
 *.pyc
+logs/

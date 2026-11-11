@@ -1,0 +1,10 @@
+{
+ "net": "base_sepolia",
+ "pings": 3,
+ "block_time_s": 0.2,
+ "p50_s": 1.0,
+ "p95_s": 2.0,
+ "max_s": 2.0,
+ "mean_s": 1.333,
+ "reactive_tx_found": 3
+}

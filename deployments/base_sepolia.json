@@ -1,3 +1,13 @@
-{"chain": "base_sepolia", "chain_id": 84532, "callback_proxy": "0x476F44b11F5C942c58f4c8E3d0300E5710743585", "publisher": "0xFC3A67916dbb282D02BEBA221CCa16F93545A65e",
- "board": "0x4Da9Eb1087ed30DFfAdE2dbD7B6fA0e4eE59CCA9", "feed": "0x3804fCF8dB384c4E44732b3D3826c86B5A2F1DA6", "reactive": "0xc9aC254f40055DB14b907Df608Ee6F8f8532242e", "vault": "0x477627F9E6b27F44Db85C7Ef2c0746f06e405e52",
- "deployed_at": "2026-11-11T21:44:59Z"}
+{
+ "chain": "base_sepolia",
+ "chain_id": 84532,
+ "callback_proxy": "0x476F44b11F5C942c58f4c8E3d0300E5710743585",
+ "publisher": "0xFC3A67916dbb282D02BEBA221CCa16F93545A65e",
+ "board": "0x4Da9Eb1087ed30DFfAdE2dbD7B6fA0e4eE59CCA9",
+ "feed": "0x3804fCF8dB384c4E44732b3D3826c86B5A2F1DA6",
+ "reactive": "0xc9aC254f40055DB14b907Df608Ee6F8f8532242e",
+ "vault": "0x477627F9E6b27F44Db85C7Ef2c0746f06e405e52",
+ "deployed_at": "2026-11-11T21:44:59Z",
+ "from_block": 57558099,
+ "lasna_from_block": 8114448
+}

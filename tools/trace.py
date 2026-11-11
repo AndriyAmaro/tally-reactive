@@ -1,0 +1,102 @@
+#!/usr/bin/env python3
+"""Trace one verdict through the whole loop, on both chains, from public RPC data only.
+
+  python3 tools/trace.py 841            human-readable steps with explorer links
+  python3 tools/trace.py 841 --json     the same as JSON (used by the proof page)
+
+Steps: VerdictSealed on the board (Base Sepolia) -> Decided on TallyReactive (Lasna, one per react) ->
+PositionOpened / PositionClosed / OpenRejected / CloseIgnored on the vault (Base Sepolia). Each line carries the
+transaction hash and block, and the loop time in destination blocks where the vault recorded it.
+"""
+import argparse
+import json
+import subprocess
+import urllib.request
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+CAST = str(Path.home() / ".foundry/bin/cast")
+RPC = {"base_sepolia": "https://base-sepolia-rpc.publicnode.com", "lasna": "https://lasna-rpc.rnk.dev/"}  # sepolia.base.org caps getLogs at 200 blocks
+EXPLORER = {"base_sepolia": "https://sepolia.basescan.org/tx/", "lasna": "https://lasna.reactscan.net/tx/"}
+BLOCK_S = {"base_sepolia": 0.2, "lasna": 1.0}
+WHAT = {1: "open requested", 2: "close at stop", 3: "close at target", 4: "skipped: not a position", 5: "skipped: paused",
+        6: "skipped: full", 7: "skipped: duplicate", 8: "skipped: no vault", 9: "open confirmed", 10: "finished"}
+EVENTS = {
+    "VerdictSealed(uint256,bytes32,uint8,uint256,uint256,uint256,uint256,bytes32)": "verdict sealed",
+    "Decided(uint256,bytes32,uint8,uint256)": "decided",
+    "PositionOpened(uint256,bytes32,uint8,uint256,uint256,uint256,bytes32,uint256,uint256)": "position opened",
+    "OpenRejected(uint256,bytes32,uint8)": "open rejected",
+    "PositionClosed(uint256,bytes32,uint8,uint256,uint256,int256,uint256,uint256)": "position closed",
+    "CloseIgnored(uint256,bytes32)": "close ignored",
+}
+def keccak_topic(signature: str) -> str:
+    """Event topic: Keccak-256 of the signature (hashlib's sha3_256 is NIST SHA-3, a different hash)."""
+    return subprocess.run([CAST, "keccak", signature], capture_output=True, text=True, check=True).stdout.strip()
+
+
+TOPIC = {keccak_topic(sig): name for sig, name in EVENTS.items()}
+
+
+def rpc(net: str, method: str, params: list):
+    req = urllib.request.Request(RPC[net], headers={"Content-Type": "application/json", "User-Agent": "tally-reactive-trace/0.1"},
+                                 data=json.dumps({"jsonrpc": "2.0", "method": method, "params": params, "id": 1}).encode())
+    body = json.load(urllib.request.urlopen(req, timeout=30))
+    if "error" in body:
+        raise RuntimeError(f"{net} {method}: {body['error']}")
+    return body["result"]
+
+
+def words(data: str) -> list[int]:
+    d = data[2:]
+    return [int(d[i:i + 64], 16) for i in range(0, len(d), 64)]
+
+
+def logs(net: str, address: str, seq: int, from_block: int) -> list[dict]:
+    head = int(rpc(net, "eth_blockNumber", []), 16)
+    out, step = [], 45_000
+    for start in range(from_block, head + 1, step):
+        out += rpc(net, "eth_getLogs", [{"address": address, "fromBlock": hex(start), "toBlock": hex(min(start + step - 1, head)),
+                                         "topics": [None, "0x" + format(seq, "064x")]}])
+    return out
+
+
+def trace(seq: int, net: str = "base_sepolia") -> list[dict]:
+    dep = json.loads((ROOT / f"deployments/{net}.json").read_text())
+    since = {net: int(dep.get("from_block", 0)), "lasna": int(dep.get("lasna_from_block", 0))}
+    steps = []
+    for chain, address in ((net, dep["board"]), ("lasna", dep["reactive"]), (net, dep["vault"])):
+        for lg in logs(chain, address, seq, since[chain]):
+            name, w = TOPIC.get(lg["topics"][0], "?"), words(lg["data"])
+            step = {"chain": chain, "event": name, "block": int(lg["blockNumber"], 16), "tx": lg["transactionHash"],
+                    "link": EXPLORER[chain] + lg["transactionHash"]}
+            if name == "decided":
+                step["what"] = WHAT.get(int(lg["topics"][3], 16), "?")
+            elif name == "position opened":
+                step["loop_blocks"] = w[-1] - w[-2]
+            elif name == "position closed":
+                step["loop_blocks"] = w[-1] - w[-2]
+                step["pnl"] = (w[3] - (1 << 256) if w[3] >> 255 else w[3]) / 1e8
+            if "loop_blocks" in step:
+                step["loop_s"] = round(step["loop_blocks"] * BLOCK_S[chain], 2)
+            steps.append(step)
+    return steps  # board, then Lasna, then vault: the order the loop runs in; each group is in block order
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("seq", type=int)
+    ap.add_argument("--json", action="store_true")
+    args = ap.parse_args()
+    steps = trace(args.seq)
+    if args.json:
+        print(json.dumps({"seq": args.seq, "steps": steps}, indent=1))
+        return
+    for s in steps:
+        extra = f" ({s['what']})" if "what" in s else ""
+        extra += f", loop {s['loop_blocks']} blocks = {s['loop_s']} s" if "loop_blocks" in s else ""
+        extra += f", pnl {s['pnl']:+.8f}" if "pnl" in s else ""
+        print(f"{s['chain']:13} block {s['block']:>10}  {s['event']}{extra}\n{'':13} {s['link']}")
+
+
+if __name__ == "__main__":
+    main()

@@ -6,7 +6,7 @@
 import { createPublicClient, createWalletClient, defineChain, http, parseAbi } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { baseSepolia } from "viem/chains";
-import { SYMBOLS, dossiersFromTail, fixed8, publishArgs, shouldReport, symbol32 } from "./bridge.js";
+import { PRICE_SOURCES, SYMBOLS, dossiersFromTail, fixed8, publishArgs, shouldReport, symbol32 } from "./bridge.js";
 
 const ABI = parseAbi([
   "function lastSeq() view returns (uint256)",
@@ -39,6 +39,18 @@ async function getJson(url, init) {
   return res;
 }
 
+async function marketPrice(symbol) {
+  const failures = [];
+  for (const source of PRICE_SOURCES) {
+    try {
+      return { price: fixed8(source.read(await (await getJson(source.url(symbol))).json())), source: source.name };
+    } catch (err) {
+      failures.push(`${source.name}: ${err.message}`);
+    }
+  }
+  throw new Error(`no price for ${symbol} (${failures.join("; ")})`);
+}
+
 async function pendingDossiers(env, last) {
   const start = Math.max(Number(last) + 1, Number(env.FIRST_SEQ));
   const head = await (await getJson(`${env.LEDGER_BASE}head.json`)).json();
@@ -63,7 +75,7 @@ async function reportPrices(env, c, log, nowS) {
     const key = symbol32(symbol);
     const live = await c.reactive.readContract({ address: env.REACTIVE, abi: ABI, functionName: "live", args: [key] });
     if (live.length === 0) continue; // no open position: a price would cost a reactive transaction for nothing
-    const price = fixed8((await (await getJson(env.PRICE_URL + symbol)).json()).price);
+    const { price, source } = await marketPrice(symbol);
     const [last, updatedAt] = await Promise.all([
       c.base.readContract({ address: env.FEED, abi: ABI, functionName: "priceOf", args: [key] }),
       c.base.readContract({ address: env.FEED, abi: ABI, functionName: "updatedAt", args: [key] }),
@@ -71,7 +83,7 @@ async function reportPrices(env, c, log, nowS) {
     if (!shouldReport(last, updatedAt, price, nowS)) continue;
     const hash = await c.wallet.writeContract({ address: env.FEED, abi: ABI, functionName: "report", args: [key, price, nowS] });
     await c.base.waitForTransactionReceipt({ hash });
-    log.push(`price ${symbol} ${price}: ${hash}`);
+    log.push(`price ${symbol} ${price} (${source}): ${hash}`);
   }
 }
 

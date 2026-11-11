@@ -1,6 +1,21 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { dossiersFromTail, fixed8, publishArgs, shouldReport, symbol32 } from "../src/bridge.js";
+import { PRICE_SOURCES, dossiersFromTail, fixed8, publishArgs, shouldReport, symbol32 } from "../src/bridge.js";
+
+test("every price source builds its URL and reads its own answer (samples from 2026-11-11)", () => {
+  const samples = {
+    binance: { symbol: "ETHUSDT", price: "2071.90000000" },
+    okx: { code: "0", data: [{ instId: "ETH-USDT", last: "2071.8" }] },
+    kraken: { error: [], result: { ETHUSDT: { c: ["2071.95000", "0.00004878"] } } },
+    coinbase: { price: "2072.93", bid: "2071.52" },
+  };
+  const read = Object.fromEntries(PRICE_SOURCES.map((s) => [s.name, fixed8(s.read(samples[s.name]))]));
+  assert.deepEqual(read, { binance: 207190000000n, okx: 207180000000n, kraken: 207195000000n, coinbase: 207293000000n });
+  const urls = Object.fromEntries(PRICE_SOURCES.map((s) => [s.name, s.url("BTCUSDT")]));
+  assert.match(urls.okx, /instId=BTC-USDT$/);
+  assert.match(urls.kraken, /pair=XBTUSDT$/);
+  assert.match(urls.coinbase, /products\/BTC-USDT\/ticker$/);
+});
 
 test("fixed8 is exact on the ledger's numbers", () => {
   assert.equal(fixed8(2083.75), 208375000000n);

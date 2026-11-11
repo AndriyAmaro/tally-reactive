@@ -5,6 +5,18 @@ export const ACTIONS = { FLAT: 0, LONG: 1, SHORT: 2, WATCH_REVERSAL: 3 };
 export const MIN_MOVE_BPS = 20n; // 0.20%, the same threshold the PriceFeed contract enforces
 export const HEARTBEAT_S = 3600n;
 
+/**
+ * Public last-trade prices for USDT pairs, tried in order. Binance comes first because the ledger's levels come from
+ * Binance; some exchanges refuse cloud IPs (Binance answers 403 to Cloudflare), so the next one takes over. The four
+ * agree within a few basis points; the source used is logged with every report.
+ */
+export const PRICE_SOURCES = [
+  { name: "binance", url: (s) => `https://data-api.binance.vision/api/v3/ticker/price?symbol=${s}`, read: (j) => j.price },
+  { name: "okx", url: (s) => `https://www.okx.com/api/v5/market/ticker?instId=${s.replace("USDT", "-USDT")}`, read: (j) => j.data[0].last },
+  { name: "kraken", url: (s) => `https://api.kraken.com/0/public/Ticker?pair=${s.replace(/^BTC/, "XBT")}`, read: (j) => Object.values(j.result)[0].c[0] },
+  { name: "coinbase", url: (s) => `https://api.exchange.coinbase.com/products/${s.replace("USDT", "-USDT")}/ticker`, read: (j) => j.price },
+];
+
 /** 8-decimal fixed point from a JSON number or a decimal string, exact (no float arithmetic). */
 export function fixed8(value) {
   const text = typeof value === "string" ? value : String(value);

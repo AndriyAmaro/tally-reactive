@@ -153,7 +153,7 @@ settles. It also remembers every log, so a test can assert that a flag was raise
 
 ```bash
 git clone --recurse-submodules https://github.com/AndriyAmaro/tally-reactive && cd tally-reactive
-forge test                                          # 35 tests, the full loop included
+forge test                                          # 36 tests, the full loop included
 python3 tools/trace.py 842                          # one verdict through both chains, from public RPCs
 python3 tools/trace.py 841 --deployment base_sepolia-v1   # the first loop, on the retired deployment
 python3 tools/bench.py --net base_sepolia --pings 20     # needs the testnet key: sends pings

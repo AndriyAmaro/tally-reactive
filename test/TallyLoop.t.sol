@@ -120,6 +120,18 @@ contract TallyLoopTest is LoopSim {
         assertEq(reactive.live(ETH).length, 0);
     }
 
+    function test_a_fast_range_ending_mid_minute_closes_and_the_next_starts_at_that_second() public {
+        _short841();
+        // the fast watch sends ranges at the touched second, not at a minute boundary: here 1 min 37 s, no touch
+        _rangeAt(ETH, 205000000000, 206000000000, T0, T0 + 97);
+        assertEq(_covered(841), T0 + 97, "coverage follows the range to the second");
+        assertEq(uint8(_state(841)), uint8(TallyReactive.State.Open));
+        _rangeAt(ETH, 203600000000, 205000000000, T0 + 97, T0 + 160); // continues at that second and touches the target
+        assertEq(vault.closedCount(), 1);
+        assertEq(vault.realizedPnl(), 20000000007, "same result as the ledger");
+        assertFalse(_decided(841, ETH, reactive.GAP_IN_COVERAGE()), "no gap between second-precision ranges");
+    }
+
     function test_the_stop_closes_with_the_same_result_as_the_ledger() public {
         _short841();
         _range(ETH, 207000000000, 211000000000);

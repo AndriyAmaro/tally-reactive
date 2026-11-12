@@ -342,6 +342,9 @@ async function tallied(env, runs) {
   }
 }
 
+// viem's messages carry the request body (a signed transaction): keep the summary, status and URL for the page
+const briefFailure = (f) => ({ at: f.at, message: f.message.split("\n").filter((l) => l && !l.startsWith("Request body")).join(" ").slice(0, 160) });
+
 /** What the system did on its own since the deployment, from the journal. */
 function autonomy(env, rows, kv) {
   const txs = (pred) => new Set(rows.filter(pred).map((r) => r.tx)).size;
@@ -351,7 +354,7 @@ function autonomy(env, rows, kv) {
     runsSince: Number(kv["runs:since"] ?? 0),
     runsOk: Number(kv["runs:ok"] ?? 0),
     runsFailed: Number(kv["runs:failed"] ?? 0),
-    lastFailure: kv["runs:lastFailure"] ? JSON.parse(kv["runs:lastFailure"]) : null,
+    lastFailure: kv["runs:lastFailure"] ? briefFailure(JSON.parse(kv["runs:lastFailure"])) : null,
     verdicts: rows.filter((r) => r.name === "VerdictSealed").length,
     reactiveTxs: txs((r) => r.chain === "lasna"),
     callbacks: txs((r) => ["PositionOpened", "PositionClosed", "OpenRejected", "CloseIgnored"].includes(r.name)),

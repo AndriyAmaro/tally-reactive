@@ -21,18 +21,21 @@
 
 <br>
 
-| | |
-|:--|:--|
-| **5 s** | from Binance's first trade at dossier 843's target to the closed position on Base Sepolia |
-| **1.6 s** | median full Reactive loop, origin event to callback, over 22 timed loops (p95 2.0 s) |
-| **5 / 5** | price ranges on-chain that match Binance's candles to the 8th decimal, checked by a public script |
-| **133 / 133** | mutants of the five contracts killed by the test suite |
-| **2 / 2** | real positions closed at their targets, +200.00 each, by the AI ledger's own candle rule |
+<table>
+  <tr><td align="right"><b>5&nbsp;s</b></td><td>from Binance's first trade at dossier 843's target to the closed position on Base Sepolia</td></tr>
+  <tr><td align="right"><b>1.6&nbsp;s</b></td><td>median full Reactive loop, origin event to callback, over 22 timed loops (p95 2.0 s)</td></tr>
+  <tr><td align="right"><b>5&nbsp;/&nbsp;5</b></td><td>price ranges on-chain that match Binance's candles to the 8th decimal, checked by a public script</td></tr>
+  <tr><td align="right"><b>133&nbsp;/&nbsp;133</b></td><td>mutants of the five contracts killed by the test suite</td></tr>
+  <tr><td align="right"><b>2&nbsp;/&nbsp;2</b></td><td>real positions closed at their targets, +200.00 each, by the AI ledger's own candle rule</td></tr>
+</table>
 
+<p align="center">
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/img/closes-dark.png">
-  <img src="docs/img/closes-light.png" alt="The proof page's table of closed positions: dossier 843, SHORT BTCUSDT, closed at target 5 seconds after Binance first traded at the level; dossier 842, SHORT SOLUSDT, 8 seconds.">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/loop-dark.png">
+  <img src="docs/img/loop-light.png" width="760" alt="Dossier 843's loop on the proof page, in two lanes, Base Sepolia and Reactive Lasna: verdict sealed, open requested, position opened 2.0 s after the verdict, open confirmed, then 4 h 39 min later the range that touched the target, close at target, closed at 72,462.022858 for +200.00 five seconds after Binance traded at the level, finished.">
 </picture>
+<br><sub>Dossier 843 on the <a href="https://tally-reactive-bridge.andrifullstackdev.workers.dev/">live proof page</a>: every step is a transaction you can open.</sub>
+</p>
 
 ## How it works
 
@@ -85,12 +88,7 @@ times:
 > The range carries the low of every second it covers, so the contract saw the touch and closed the position. Each
 > close is +200.00, the result the ledger's paper rules give for a target.
 
-The same close, drawn across both chains on the proof page:
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/img/loop-dark.png">
-  <img src="docs/img/loop-light.png" width="720" alt="Dossier 843's loop in two lanes, Base Sepolia and Reactive Lasna: verdict sealed, open requested, position opened 2.0 s after the verdict, open confirmed, then 4 h 39 min later the range that touched the target, close at target, closed at 72,462.022858 for +200.00 five seconds after Binance traded at the level, finished.">
-</picture>
+The proof page keeps this table live, with every close since the deployment and the median and slowest times.
 
 ### One verdict, end to end
 

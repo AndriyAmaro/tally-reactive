@@ -107,6 +107,14 @@ export function planRange({ feedCoveredUntil, positions, candles, nowS }) {
   return why && { from: start, to, low, high, close: window.at(-1).c, why };
 }
 
+/**
+ * How much to send to a contract that pays for the loop (the reactive contract in lREACT, the vault in ETH): `amount`
+ * when its balance is under `low` and the wallet keeps `reserve` for its own gas afterwards, otherwise nothing.
+ */
+export function topUp(balance, low, amount, walletBalance, reserve) {
+  return balance < low && walletBalance >= amount + reserve ? amount : 0n;
+}
+
 /** Dossiers from the tail of the ledger (a byte range may start mid-line: the first partial line is dropped). */
 export function dossiersFromTail(text, fromSeq) {
   const lines = text.split("\n").slice(1).filter(Boolean);

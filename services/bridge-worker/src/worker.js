@@ -6,10 +6,10 @@
 // It decides nothing: opening and closing are decided on-chain by TallyReactive on Reactive Lasna, from the ranges.
 // GET / returns a public status (no key, no secret), used by the proof page and for monitoring.
 import { DurableObject } from "cloudflare:workers";
-import { createPublicClient, createWalletClient, defineChain, http, parseAbi } from "viem";
+import { createPublicClient, createWalletClient, defineChain, http, parseAbi, parseEther } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { baseSepolia } from "viem/chains";
-import { BINANCE_KLINES, CANDLE_SOURCES, MINUTE, OPEN, SYMBOLS, dossiersFromTail, planRange, publishArgs, symbol32 } from "./bridge.js";
+import { BINANCE_KLINES, CANDLE_SOURCES, MINUTE, OPEN, SYMBOLS, dossiersFromTail, planRange, publishArgs, symbol32, topUp } from "./bridge.js";
 
 const USER_AGENT = "tally-reactive-bridge/1.0";
 
@@ -33,7 +33,17 @@ const ABI = parseAbi([
   "function report(bytes32,uint256,uint256,uint256,uint256,uint256,bytes32)",
   "function live(bytes32) view returns (uint256[])",
   "function positions(uint256) view returns (bytes32,uint8,uint8,uint64,uint256,uint256)",
+  "function debt(address) view returns (uint256)",
+  "function coverDebt()",
 ]);
+
+// The reactive contract pays the Reactive system contract for every react(); the vault pays the callback proxy for
+// every callback. Without funds a contract goes into debt and stops being served, so the Worker keeps both funded.
+const SYSTEM = "0x8888888888888888888888888888888888888888";
+const FUNDING = {
+  reactive: { low: parseEther("0.1"), amount: parseEther("0.2"), reserve: parseEther("0.05") }, // lREACT on Lasna
+  vault: { low: parseEther("0.0005"), amount: parseEther("0.001"), reserve: parseEther("0.0005") }, // ETH on Base
+};
 
 const lasna = defineChain({
   id: 5318007,
@@ -45,10 +55,10 @@ const lasna = defineChain({
 function clients(env) {
   const base = createPublicClient({ chain: baseSepolia, transport: http(env.BASE_RPC) });
   const reactive = createPublicClient({ chain: lasna, transport: http(env.LASNA_RPC) });
-  const wallet = env.PUBLISHER_KEY
-    ? createWalletClient({ account: privateKeyToAccount(env.PUBLISHER_KEY), chain: baseSepolia, transport: http(env.BASE_RPC) })
-    : null;
-  return { base, reactive, wallet };
+  const account = env.PUBLISHER_KEY ? privateKeyToAccount(env.PUBLISHER_KEY) : null;
+  const wallet = account && createWalletClient({ account, chain: baseSepolia, transport: http(env.BASE_RPC) });
+  const lasnaWallet = account && createWalletClient({ account, chain: lasna, transport: http(env.LASNA_RPC) });
+  return { base, reactive, wallet, lasnaWallet };
 }
 
 async function getJson(url, init) {
@@ -70,7 +80,9 @@ async function marketCandles(env, symbol, from, to) {
     try {
       const url = source.url(symbol, from, to);
       const res = source.relay ? await relayed(env, url) : await getJson(url);
-      return { candles: source.read(await res.json()), source: source.name };
+      const candles = source.read(await res.json());
+      if (failures.length) console.warn(`candles for ${symbol} from ${source.name} after: ${failures.join("; ")}`);
+      return { candles, source: source.name };
     } catch (err) {
       failures.push(`${source.name}: ${err.message}`);
     }
@@ -123,10 +135,47 @@ async function reportRanges(env, c, log, nowS) {
   }
 }
 
+/** Balances and debts of the two paying contracts and of the wallet that refills them, on both chains. */
+async function funding(env, c) {
+  const owner = c.wallet?.account.address ?? env.PUBLISHER;
+  const [reactive, reactiveDebt, lasnaWallet, vault, vaultDebt, baseWallet] = await Promise.all([
+    c.reactive.getBalance({ address: env.REACTIVE }),
+    c.reactive.readContract({ address: SYSTEM, abi: ABI, functionName: "debt", args: [env.REACTIVE] }),
+    c.reactive.getBalance({ address: owner }),
+    c.base.getBalance({ address: env.VAULT }),
+    c.base.readContract({ address: env.PROXY, abi: ABI, functionName: "debt", args: [env.VAULT] }),
+    c.base.getBalance({ address: owner }),
+  ]);
+  return { reactive, reactiveDebt, lasnaWallet, vault, vaultDebt, baseWallet };
+}
+
+async function keepFunded(env, c, log) {
+  const f = await funding(env, c);
+  const plans = [
+    { name: "reactive", client: c.reactive, signer: c.lasnaWallet, to: env.REACTIVE, debt: f.reactiveDebt,
+      send: topUp(f.reactive, FUNDING.reactive.low, FUNDING.reactive.amount, f.lasnaWallet, FUNDING.reactive.reserve) },
+    { name: "vault", client: c.base, signer: c.wallet, to: env.VAULT, debt: f.vaultDebt,
+      send: topUp(f.vault, FUNDING.vault.low, FUNDING.vault.amount, f.baseWallet, FUNDING.vault.reserve) },
+  ];
+  for (const p of plans) {
+    if (p.send > 0n) {
+      const hash = await p.signer.sendTransaction({ to: p.to, value: p.send });
+      await p.client.waitForTransactionReceipt({ hash });
+      log.push(`funded ${p.name} with ${p.send}: ${hash}`);
+    }
+    if (p.debt > 0n) {
+      const hash = await p.signer.writeContract({ address: p.to, abi: ABI, functionName: "coverDebt" });
+      await p.client.waitForTransactionReceipt({ hash });
+      log.push(`covered ${p.name} debt ${p.debt}: ${hash}`);
+    }
+  }
+}
+
 async function run(env, when) {
   const c = clients(env);
   if (!c.wallet) throw new Error("PUBLISHER_KEY is not set");
   const log = [];
+  if (when.getUTCMinutes() % 10 === 3) await keepFunded(env, c, log);
   if (when.getUTCMinutes() % 5 === 0) await publishVerdicts(env, c, log);
   await reportRanges(env, c, log, Math.floor(when.getTime() / 1000));
   console.log(log.length ? log.join("\n") : "nothing to carry");
@@ -149,7 +198,13 @@ async function status(env) {
       positions: positions.map((p) => ({ seq: String(p.seq), state: p.state, coveredUntil: p.coveredUntil })),
     };
   }
-  return { board: env.BOARD, feed: env.FEED, reactive: env.REACTIVE, lastSeq: Number(lastSeq), symbols };
+  const f = await funding(env, c);
+  const ether = (wei) => Number(wei) / 1e18;
+  const money = {
+    reactiveLreact: ether(f.reactive), reactiveDebt: ether(f.reactiveDebt), walletLreact: ether(f.lasnaWallet),
+    vaultEth: ether(f.vault), vaultDebt: ether(f.vaultDebt), walletEth: ether(f.baseWallet),
+  };
+  return { board: env.BOARD, feed: env.FEED, reactive: env.REACTIVE, vault: env.VAULT, lastSeq: Number(lastSeq), money, symbols };
 }
 
 export default {

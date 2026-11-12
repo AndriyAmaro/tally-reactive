@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { CANDLE_SOURCES, HEARTBEAT_S, dossiersFromTail, fixed8, hit, planRange, publishArgs, symbol32 } from "../src/bridge.js";
+import { CANDLE_SOURCES, HEARTBEAT_S, dossiersFromTail, fixed8, hit, planRange, publishArgs, symbol32, topUp } from "../src/bridge.js";
 
 test("every candle source builds its URL and reads its own answer (samples from 2026-11-12)", () => {
   const binance = CANDLE_SOURCES.find((s) => s.name === "binance");
@@ -90,6 +90,13 @@ test("planRange starts at the newest position when the feed is behind, and at th
   assert.equal(planRange({ feedCoveredUntil: T, positions: [late], candles: touch, nowS: T + 3660 }).from, T + 3600);
   const gap = [{ t: T + 600, l: 203000000000n, h: 205000000000n, c: 204000000000n }];
   assert.equal(planRange({ feedCoveredUntil: 0, positions: [short841], candles: gap, nowS: T + 660 }).from, T + 600);
+});
+
+test("topUp refills a low contract only while the wallet keeps its gas reserve", () => {
+  assert.equal(topUp(5n, 10n, 20n, 100n, 5n), 20n);
+  assert.equal(topUp(10n, 10n, 20n, 100n, 5n), 0n); // not low
+  assert.equal(topUp(5n, 10n, 20n, 24n, 5n), 0n); // the wallet would drop under its reserve
+  assert.equal(topUp(5n, 10n, 20n, 25n, 5n), 20n);
 });
 
 test("dossiersFromTail drops the partial first line and keeps new seqs in order", () => {

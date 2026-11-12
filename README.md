@@ -100,7 +100,7 @@ records the three transaction hashes of every loop in [`bench/`](bench/):
 
 | Destination | Block time | Loops | p50 | p95 | max |
 |---|---|---|---|---|---|
-| Base Sepolia | 0.2 s | 16 | 1.6 s | 2.2 s | 2.2 s |
+| Base Sepolia | 0.2 s | 22 | 1.6 s | 2.0 s | 2.2 s |
 
 On Base Sepolia, with 200 ms blocks, the full loop through Reactive Omni lands in 5 to 11 blocks. Once a range that
 touches a level reaches the chain, the close follows in about two seconds, with no keeper bot. The range itself

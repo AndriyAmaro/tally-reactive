@@ -444,9 +444,10 @@ const PAGE_HEADERS = {
 };
 
 export default {
-  async scheduled(event, env, ctx) {
-    // separate cron triggers, so the journal never spends the bridge's CPU budget nor fails its run
-    ctx.waitUntil(event.cron === JOURNAL_CRON ? record(env) : tallied(env, run(env, new Date(event.scheduledTime))));
+  async scheduled(event, env) {
+    // separate cron triggers, so the journal never spends the bridge's CPU budget nor fails its run; awaited, since
+    // work left to waitUntil is cancelled about 30 s after the handler returns
+    await (event.cron === JOURNAL_CRON ? record(env) : tallied(env, run(env, new Date(event.scheduledTime))));
   },
   async fetch(request, env) {
     if (request.method !== "GET" && request.method !== "HEAD") return new Response("GET only", { status: 405 });

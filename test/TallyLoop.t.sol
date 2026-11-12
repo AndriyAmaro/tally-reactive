@@ -404,16 +404,14 @@ contract TallyLoopTest is LoopSim {
     }
 
     function test_every_contract_refuses_a_zero_address_at_deployment() public {
-        vm.expectRevert(VerdictBoard.ZeroAddress.selector);
-        new VerdictBoard(address(0));
-        vm.expectRevert(PriceFeed.ZeroAddress.selector);
-        new PriceFeed(address(0));
-        vm.expectRevert(TallyReactive.ZeroAddress.selector);
-        new TallyReactive(CHAIN, address(0), address(feed));
-        vm.expectRevert(TallyReactive.ZeroAddress.selector);
-        new TallyReactive(CHAIN, address(board), address(0));
-        vm.expectRevert(PaperVault.ZeroAddress.selector);
-        new PaperVault(IPayable(payable(proxy)), address(reactive), PriceFeed(address(0)));
+        // try/catch, not expectRevert: a reverted `new` under expectRevert ends the test before the next check
+        bytes4 zero = bytes4(keccak256("ZeroAddress()"));
+        try new VerdictBoard(address(0)) { fail(); } catch (bytes memory e) { assertEq(bytes4(e), zero); }
+        try new PriceFeed(address(0)) { fail(); } catch (bytes memory e) { assertEq(bytes4(e), zero); }
+        try new TallyReactive(CHAIN, address(0), address(feed)) { fail(); } catch (bytes memory e) { assertEq(bytes4(e), zero); }
+        try new TallyReactive(CHAIN, address(board), address(0)) { fail(); } catch (bytes memory e) { assertEq(bytes4(e), zero); }
+        try new PaperVault(IPayable(payable(proxy)), address(reactive), PriceFeed(address(0))) { fail(); }
+        catch (bytes memory e) { assertEq(bytes4(e), zero); }
     }
 
     function test_the_board_refuses_unknown_actions_and_half_right_levels() public {

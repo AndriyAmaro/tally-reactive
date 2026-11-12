@@ -174,9 +174,9 @@ footer { margin-top: 4rem; font-size: 0.8125rem; color: var(--ink-2); }
     <div class="table-wrap">
       <table>
         <thead><tr>
-          <th scope="col">Dossier</th><th scope="col">Market</th><th scope="col">Closed at</th><th scope="col" class="n">Level</th>
-          <th scope="col">First trade at the level</th><th scope="col">Range on-chain</th><th scope="col">Position closed</th>
-          <th scope="col" class="n">Trade to close</th><th scope="col">Range sent by</th>
+          <th scope="col">Dossier</th><th scope="col">Market</th><th scope="col" class="n">Trade to close</th>
+          <th scope="col">Closed at</th><th scope="col">First trade at the level</th><th scope="col">Range on-chain</th>
+          <th scope="col">Position closed</th><th scope="col">Range sent by</th>
         </tr></thead>
         <tbody id="closes"></tbody>
       </table>
@@ -387,14 +387,14 @@ function renderCloses() {
   const day = (t) => new Date(t * 1000).toLocaleDateString("en-GB", { timeZone: "UTC", day: "numeric", month: "short" });
   const rows = c.list.map((x) => el("tr", {},
     el("td", {}, el("button", { class: "seq", type: "button", onclick: () => select(x.seq) }, String(x.seq))),
-    el("td", {}, `${x.action} ${x.symbol}`), el("td", {}, x.reason),
-    el("td", { class: "n" }, price(x.level)),
+    el("td", {}, `${x.action} ${x.symbol}`),
+    el("td", { class: "n" }, x.tradeToCloseS === null ? "" : el("strong", { class: "num" }, x.tradeToCloseS + " s")),
+    el("td", {}, `${x.reason} ${price(x.level)}`),
     el("td", {}, x.touchAt === null ? el("span", { class: "muted" }, "not kept") : `${day(x.touchAt)}, ${utc(x.touchAt)}`),
     el("td", {}, x.rangeTx ? [utc(x.rangeAt), " ", txLink("base", x.rangeTx)] : ""),
     el("td", {}, utc(x.closedAt), " ", txLink("base", x.closeTx)),
-    el("td", { class: "n" }, x.tradeToCloseS === null ? "" : el("strong", { class: "num" }, x.tradeToCloseS + " s")),
     el("td", {}, x.by)));
-  document.getElementById("closes").replaceChildren(...(rows.length ? rows : [el("tr", {}, el("td", { colspan: "9", class: "muted" }, "No close yet."))]));
+  document.getElementById("closes").replaceChildren(...(rows.length ? rows : [el("tr", {}, el("td", { colspan: "8", class: "muted" }, "No close yet."))]));
 }
 
 function renderRanges() {

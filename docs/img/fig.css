@@ -1,0 +1,11 @@
+/* Shared by the README figures (loop.html, how.html): the proof page's palette and type. */
+:root {
+  --paper: #eef2ec; --sheet: #f8faf6; --ink: #17212b; --ink-2: #4c5a67; --rule: #cbd5c8;
+  --base: #2457d6; --lasna: #7b4dc4; --off: #8a5a00; --target: #23784a;
+}
+:root[data-theme="dark"] {
+  --paper: #12171d; --sheet: #182029; --ink: #e4eae2; --ink-2: #b2bec8; --rule: #2b3743;
+  --base: #86a6ff; --lasna: #bb97f2; --off: #f2c66d; --target: #6fcb97;
+}
+* { box-sizing: border-box; margin: 0; }
+body { background: var(--paper); color: var(--ink); font: 400 16px/1.4 "Spline Sans", sans-serif; width: 920px; }

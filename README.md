@@ -33,9 +33,9 @@
 <p align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/img/loop-dark.png">
-  <img src="docs/img/loop-light.png" width="760" alt="Dossier 843's loop on the proof page, in two lanes, Base Sepolia and Reactive Lasna: verdict sealed, open requested, position opened 2.0 s after the verdict, open confirmed, then 4 h 39 min later the range that touched the target, close at target, closed at 72,462.022858 for +200.00 five seconds after Binance traded at the level, finished.">
+  <img src="docs/img/loop-light.png" width="100%" alt="One verdict, end to end: dossier 843, SHORT BTCUSDT, drawn as a map of three rails (off-chain, Base Sepolia, Reactive Lasna). The AI desk decides SHORT (bull 2.48 against bear 6.87); the verdict is sealed on Base Sepolia; the reactive contract requests the open; the position opens 2.0 s after the verdict; 4 h 39 min later Binance trades at the target, the fast watch sends the range 3 s after the trade, the reactive contract closes at target, and the position closes at 72,462.022858 for +200.00, 5 s after the Binance trade. Every on-chain step shows its block and transaction.">
 </picture>
-<br><sub>Dossier 843 on the <a href="https://tally-reactive-bridge.andrifullstackdev.workers.dev/">live proof page</a>: every step is a transaction you can open.</sub>
+<br><sub>Drawn from the <a href="https://tally-reactive-bridge.andrifullstackdev.workers.dev/">live proof page</a> (<code>/api/proof</code>); the source is <a href="docs/img/loop.html"><code>docs/img/loop.html</code></a>.</sub>
 </p>
 
 ## How it works
@@ -50,23 +50,12 @@ target, and keeps its view in step with the vault through the vault's own events
 the dossier that decided it, every loop is timed, and the stop and target rule is the ledger's own candle rule,
 checked on-chain.
 
-```mermaid
-sequenceDiagram
-    autonumber
-    participant L as Tally Desk ledger<br/>(sealed verdicts)
-    participant W as Bridge Worker<br/>(every minute)
-    participant B as Base Sepolia<br/>VerdictBoard · PriceFeed · PaperVault
-    participant R as Reactive Lasna<br/>TallyReactive
-    L->>W: new sealed dossier (seq, levels, size, hash)
-    W->>B: VerdictBoard.publish(...)  emits VerdictSealed
-    B-->>R: react(VerdictSealed): risk rules in code
-    R->>B: callback PaperVault.open(...)  emits PositionOpened
-    B-->>R: react(PositionOpened): Open, price coverage starts
-    W->>B: PriceFeed.report(low, high, close, from, to, source)  emits PriceRange
-    B-->>R: react(PriceRange): did the range touch a level? stop first
-    R->>B: callback PaperVault.close(...)  emits PositionClosed
-    B-->>R: react(PositionClosed): position finished
-```
+<p align="center">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/how-dark.png">
+  <img src="docs/img/how-light.png" width="100%" alt="How it works, in nine steps across four rails (Tally Desk ledger, Worker, Base Sepolia, Reactive Lasna). A verdict opens a position: 1, the Worker reads a new sealed dossier from the ledger; 2, it calls VerdictBoard.publish, which emits VerdictSealed; 3, the event reaches the reactive contract, whose rules run in code (LONG or SHORT only, no repeat, at most eight live per symbol, none while paused); 4, its callback PaperVault.open emits PositionOpened; 5, the reactive contract records the open position. The market closes it: 6, the Worker calls PriceFeed.report, every minute and within seconds of a touch; 7, the reactive contract checks whether the range touched a level, stop first; 8, its callback PaperVault.close emits PositionClosed; 9, the position is finished. Solid arrows are transactions, dashed arrows are events delivered to the reactive contract, the dotted arrow is an off-chain read.">
+</picture>
+</p>
 
 The bridge decides nothing: it copies what the ledger sealed and the candles the exchange printed, and every range it
 sends can be [audited against Binance](#dont-trust-the-bridge-audit-every-range). Opening and closing are decided
@@ -319,7 +308,7 @@ In the Worker, `pendingDossiers` and `publishArgs` are the only code that reads 
 | `services/bridge-worker/` | the Cloudflare Worker: the bridge every minute, the Binance relay and fast watch, the proof journal and page |
 | `tools/` | `trace.py` (one verdict, both chains), `audit_ranges.py` (every range against Binance), `mutate.py` (mutation testing), `bench.py` (latency), `deploy_blocks.py` |
 | `deployments/`, `bench/` | public addresses (v2 and the retired v1) and measured loops |
-| `docs/img/` | screenshots of the proof page |
+| `docs/img/` | the README figures: HTML sources, `render.py` (headless Chrome at 2x) and the PNGs |
 
 ## Disclosure
 

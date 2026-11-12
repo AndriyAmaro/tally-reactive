@@ -1,0 +1,120 @@
+<!doctype html>
+<!-- The README figure for dossier 843. Data from /api/proof on the live proof page. Render both themes with
+     python3 docs/img/render.py (headless Chrome at 2x, then trims the empty bottom). -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>One verdict, end to end</title>
+<link rel="stylesheet" href="fig.css">
+<link href="https://fonts.googleapis.com/css2?family=Spline+Sans:wght@400;500;600&family=Spline+Sans+Mono:wght@400&display=block" rel="stylesheet">
+<style>
+.fig { position: relative; padding: 26px 28px 28px; }
+h1 { font-size: 27px; font-weight: 600; letter-spacing: -0.01em; }
+.sub { color: var(--ink-2); font-size: 16.5px; margin-top: 4px; max-width: 780px; }
+.legend { display: flex; gap: 22px; margin: 16px 0 14px; font-size: 14.5px; color: var(--ink-2); }
+.legend span::before { content: ""; display: inline-block; width: 11px; height: 11px; border-radius: 50%;
+  margin-right: 7px; vertical-align: -1px; background: var(--c); }
+.legend .off::before { background: transparent; border: 2.5px solid var(--c); width: 6px; height: 6px; }
+.rows { position: relative; display: grid; gap: 9px; }
+.row { display: grid; grid-template-columns: 118px 1fr; align-items: center; }
+.dot { width: 14px; height: 14px; border-radius: 50%; background: var(--c); box-shadow: 0 0 0 4px var(--paper);
+  justify-self: start; position: relative; z-index: 2; }
+.row.off .dot { background: var(--paper); border: 3px solid var(--c); }
+.row.off { --c: var(--off); } .row.base { --c: var(--base); } .row.lasna { --c: var(--lasna); }
+.legend .off { --c: var(--off); } .legend .base { --c: var(--base); } .legend .lasna { --c: var(--lasna); }
+.row.off .dot { margin-left: 4px; } .row.base .dot { margin-left: 46px; } .row.lasna .dot { margin-left: 88px; }
+.card { background: var(--sheet); border: 1px solid var(--rule); border-left: 4px solid var(--c); border-radius: 10px;
+  padding: 11px 16px 11px; display: grid; grid-template-columns: 1fr auto; column-gap: 18px; align-items: center; }
+.row.off .card { border-style: dashed; border-left-style: solid; }
+.t { font-size: 19px; font-weight: 600; }
+.t .pnl { color: var(--target); }
+.d { color: var(--ink-2); font-size: 15.5px; margin-top: 2px; }
+.m { font: 400 13.5px/1.4 "Spline Sans Mono", monospace; color: var(--ink-2); margin-top: 4px; }
+.chip { text-align: right; grid-row: span 3; }
+.chip b { display: block; font-size: 26px; font-weight: 600; color: var(--target); line-height: 1.1; }
+.chip i { font-style: normal; font-size: 13px; color: var(--ink-2); }
+.gap { display: grid; grid-template-columns: 118px 1fr; align-items: center; height: 40px; }
+.gap p { font-size: 15.5px; color: var(--ink-2); font-weight: 500; }
+svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; z-index: 1; pointer-events: none; }
+</style>
+</head>
+<body>
+<div class="fig">
+  <h1>One verdict, end to end</h1>
+  <p class="sub">Dossier 843, SHORT BTCUSDT: from the AI desk's verdict to the close at target. Every step on a chain
+    is a transaction you can open.</p>
+  <div class="legend"><span class="off">off-chain: the AI desk, Binance</span><span class="base">Base Sepolia: board, feed, vault</span><span class="lasna">Reactive Lasna: the reactive contract</span></div>
+  <div class="rows" id="rows">
+    <div class="row off"><i class="dot"></i><div class="card"><div>
+      <p class="t">The AI desk decides: SHORT BTCUSDT</p>
+      <p class="d">Bull 2.48 against bear 6.87: an edge of -4.39 passes the entry threshold of 1.5.</p>
+      <p class="m">dossier hash 0xf43bae…c629</p></div></div></div>
+    <div class="row base"><i class="dot"></i><div class="card"><div>
+      <p class="t">Verdict sealed on the board</p>
+      <p class="d">entry 73,557.97, stop 74,105.943571, target 72,462.022858</p>
+      <p class="m">08:30:57 UTC, block 57,751,942, 0xf0b71f…850f</p></div></div></div>
+    <div class="row lasna"><i class="dot"></i><div class="card"><div>
+      <p class="t">Reactive contract: open requested</p>
+      <p class="m">08:30:57 UTC, block 8,151,039, 0x1c84ec…d913</p></div></div></div>
+    <div class="row base"><i class="dot"></i><div class="card"><div>
+      <p class="t">Position opened</p>
+      <p class="d">10 Base Sepolia blocks after the verdict</p>
+      <p class="m">08:30:59 UTC, block 57,751,952, 0xdf7df1…1e73</p></div>
+      <p class="chip"><b>2.0 s</b><i>verdict to position</i></p></div></div>
+    <div class="row lasna"><i class="dot"></i><div class="card"><div>
+      <p class="t">Reactive contract: open confirmed</p>
+      <p class="m">08:30:58 UTC, block 8,151,040, 0xd61f15…624c</p></div></div></div>
+    <div class="gap"><span></span><p>4 h 39 min later, the price comes down to the target</p></div>
+    <div class="row off"><i class="dot"></i><div class="card"><div>
+      <p class="t">Binance trades at the target</p>
+      <p class="d">13:09:48 UTC. The fast watch checks every second, sees it at 13:09:49 and sends the range.</p></div></div></div>
+    <div class="row base"><i class="dot"></i><div class="card"><div>
+      <p class="t">Range touched the target</p>
+      <p class="d">low 72,446.2, high 73,029.94 on Binance, 12:31:00 to 13:09:49 UTC</p>
+      <p class="m">13:09:51 UTC, block 57,835,615, 0xbcbef5…9f2b</p></div>
+      <p class="chip"><b>3 s</b><i>trade to range on chain</i></p></div></div>
+    <div class="row lasna"><i class="dot"></i><div class="card"><div>
+      <p class="t">Reactive contract: close at target</p>
+      <p class="m">13:09:51 UTC, block 8,166,761, 0x377a47…0fda</p></div></div></div>
+    <div class="row base"><i class="dot"></i><div class="card"><div>
+      <p class="t">Closed at target, <span class="pnl">+200.00</span></p>
+      <p class="d">exit 72,462.022858, 6 blocks (1.2 s) after the range</p>
+      <p class="m">13:09:53 UTC, block 57,835,621, 0xf91037…8670</p></div>
+      <p class="chip"><b>5 s</b><i>trade to close</i></p></div></div>
+    <div class="row lasna"><i class="dot"></i><div class="card"><div>
+      <p class="t">Reactive contract: finished</p>
+      <p class="m">13:09:52 UTC, block 8,166,762, 0xdd1078…1cc1</p></div></div></div>
+    <svg id="map" aria-hidden="true"></svg>
+  </div>
+</div>
+<script>
+if (location.search.includes("dark")) document.documentElement.dataset.theme = "dark";
+// Draw the rails and the hops between consecutive steps once the fonts have set the layout.
+document.fonts.ready.then(() => {
+  const rows = document.getElementById("rows"), svg = document.getElementById("map");
+  const box = rows.getBoundingClientRect(), css = getComputedStyle(document.documentElement);
+  const color = { off: css.getPropertyValue("--off"), base: css.getPropertyValue("--base"), lasna: css.getPropertyValue("--lasna") };
+  const pts = [...rows.querySelectorAll(".row")].map(r => {
+    const d = r.querySelector(".dot").getBoundingClientRect();
+    return { lane: r.classList[1], x: d.left + d.width / 2 - box.left, y: d.top + d.height / 2 - box.top };
+  });
+  const ns = "http://www.w3.org/2000/svg", add = (tag, attrs) => {
+    const el = document.createElementNS(ns, tag);
+    for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+    svg.appendChild(el);
+  };
+  for (const lane of ["off", "base", "lasna"]) {
+    const x = pts.find(p => p.lane === lane).x;
+    add("line", { x1: x, x2: x, y1: pts[0].y, y2: pts.at(-1).y, stroke: color[lane], "stroke-width": 2,
+      "stroke-opacity": 0.28, "stroke-dasharray": lane === "off" ? "4 5" : "" });
+  }
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1], b = pts[i], m = (a.y + b.y) / 2;
+    add("path", { d: `M${a.x} ${a.y} C${a.x} ${m} ${b.x} ${m} ${b.x} ${b.y}`, fill: "none", stroke: color[b.lane],
+      "stroke-width": 2.5, "stroke-dasharray": a.lane === "off" || b.lane === "off" ? "5 5" : "" });
+  }
+  document.body.dataset.ready = "1";
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,108 @@
+<!doctype html>
+<!-- The README's "How it works" figure. Render both themes with python3 docs/img/render.py. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>How Tally Reactive works</title>
+<link rel="stylesheet" href="fig.css">
+<link href="https://fonts.googleapis.com/css2?family=Spline+Sans:wght@400;500;600&family=Spline+Sans+Mono:wght@400&display=block" rel="stylesheet">
+<style>
+.fig { position: relative; padding: 26px 28px 28px; }
+h1 { font-size: 27px; font-weight: 600; letter-spacing: -0.01em; }
+.sub { color: var(--ink-2); font-size: 16.5px; margin-top: 4px; max-width: 800px; }
+.lanes { display: grid; grid-template-columns: repeat(4, 76px); margin: 20px 0 6px; }
+.lanes p { font-size: 14px; font-weight: 600; line-height: 1.2; color: var(--c); text-align: center; }
+.lanes small { display: block; font-weight: 400; color: var(--ink-2); font-size: 12.5px; }
+.off { --c: var(--off); } .base { --c: var(--base); } .lasna { --c: var(--lasna); }
+.rows { position: relative; }
+.phase { margin: 14px 0 6px 328px; font-size: 15px; font-weight: 600; color: var(--ink-2); }
+.row { display: grid; grid-template-columns: 304px 1fr; column-gap: 24px; align-items: center; min-height: 58px;
+  padding: 6px 0; border-top: 1px solid var(--rule); }
+.row .n { display: inline-block; width: 26px; color: var(--ink-2); font-weight: 500; }
+.t { font: 400 15.5px/1.35 "Spline Sans Mono", monospace; color: var(--c); }
+.d { color: var(--ink-2); font-size: 15.5px; margin: 2px 0 0 26px; }
+.key { display: flex; gap: 26px; margin-top: 18px; font-size: 14.5px; color: var(--ink-2); }
+.key svg { position: static; width: 40px; height: 10px; vertical-align: 1px; margin-right: 8px; }
+#map { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+</style>
+</head>
+<body>
+<div class="fig">
+  <h1>How it works</h1>
+  <p class="sub">A sealed verdict opens a paper position, and the market closes it. The reactive contract decides both
+    from events; the Worker only copies what the ledger sealed and what Binance printed.</p>
+  <div class="lanes">
+    <p class="off">Ledger<small>Tally Desk</small></p>
+    <p class="off">Worker<small>copies only</small></p>
+    <p class="base">Base<small>Sepolia</small></p>
+    <p class="lasna">Lasna<small>reactive</small></p>
+  </div>
+  <div class="rows" id="rows">
+    <p class="phase">A verdict opens a position</p>
+    <div class="row" data-from="0" data-to="1" data-kind="read"><span></span><div class="off">
+      <p class="t"><span class="n">1</span>new sealed dossier</p>
+      <p class="d">seq, levels, size and the dossier hash, three times a day</p></div></div>
+    <div class="row" data-from="1" data-to="2" data-kind="call"><span></span><div class="base">
+      <p class="t"><span class="n">2</span>VerdictBoard.publish(...)</p>
+      <p class="d">emits VerdictSealed</p></div></div>
+    <div class="row" data-from="2" data-to="3" data-kind="event"><span></span><div class="lasna">
+      <p class="t"><span class="n">3</span>react(VerdictSealed)</p>
+      <p class="d">the rules run in code: LONG or SHORT only, no repeat, at most eight live per symbol, none while paused</p></div></div>
+    <div class="row" data-from="3" data-to="2" data-kind="call"><span></span><div class="base">
+      <p class="t"><span class="n">4</span>callback PaperVault.open(...)</p>
+      <p class="d">emits PositionOpened, 2.0 s after the verdict for dossier 843</p></div></div>
+    <div class="row" data-from="2" data-to="3" data-kind="event"><span></span><div class="lasna">
+      <p class="t"><span class="n">5</span>react(PositionOpened)</p>
+      <p class="d">the position is open and price coverage starts</p></div></div>
+    <p class="phase">The market closes it</p>
+    <div class="row" data-from="1" data-to="2" data-kind="call"><span></span><div class="base">
+      <p class="t"><span class="n">6</span>PriceFeed.report(low, high, close, ...)</p>
+      <p class="d">emits PriceRange every minute, and within seconds of a touch: the fast watch checks every second</p></div></div>
+    <div class="row" data-from="2" data-to="3" data-kind="event"><span></span><div class="lasna">
+      <p class="t"><span class="n">7</span>react(PriceRange)</p>
+      <p class="d">did the range touch a level? The stop is checked first, as the ledger does</p></div></div>
+    <div class="row" data-from="3" data-to="2" data-kind="call"><span></span><div class="base">
+      <p class="t"><span class="n">8</span>callback PaperVault.close(...)</p>
+      <p class="d">emits PositionClosed, 5 s after Binance traded at the target for dossier 843</p></div></div>
+    <div class="row" data-from="2" data-to="3" data-kind="event"><span></span><div class="lasna">
+      <p class="t"><span class="n">9</span>react(PositionClosed)</p>
+      <p class="d">the position is finished</p></div></div>
+    <svg id="map" aria-hidden="true"></svg>
+  </div>
+  <div class="key">
+    <span><svg viewBox="0 0 40 10"><line x1="0" y1="5" x2="40" y2="5" stroke="currentColor" stroke-width="2.5"/></svg>a transaction</span>
+    <span><svg viewBox="0 0 40 10"><line x1="0" y1="5" x2="40" y2="5" stroke="currentColor" stroke-width="2.5" stroke-dasharray="5 4"/></svg>an event delivered to the reactive contract</span>
+    <span><svg viewBox="0 0 40 10"><line x1="2" y1="5" x2="38" y2="5" stroke="currentColor" stroke-width="2.5" stroke-dasharray="1.5 4.5" stroke-linecap="round"/></svg>read off-chain</span>
+  </div>
+</div>
+<script>
+if (location.search.includes("dark")) document.documentElement.dataset.theme = "dark";
+// Draws a rail per lane and, on every row, an arrow from the sender's rail to the receiver's.
+document.fonts.ready.then(() => {
+  const rows = document.getElementById("rows"), svg = document.getElementById("map"), css = getComputedStyle(document.documentElement);
+  const box = rows.getBoundingClientRect();
+  const lanes = [...document.querySelectorAll(".lanes p")].map(p => {
+    const r = p.getBoundingClientRect();
+    return { x: r.left + r.width / 2 - box.left, color: css.getPropertyValue(["--off", "--off", "--base", "--lasna"][[...p.parentNode.children].indexOf(p)]) };
+  });
+  const ns = "http://www.w3.org/2000/svg", add = attrs => {
+    const el = document.createElementNS(ns, attrs.tag);
+    for (const [k, v] of Object.entries(attrs)) if (k !== "tag") el.setAttribute(k, v);
+    svg.appendChild(el);
+  };
+  for (const [i, lane] of lanes.entries()) add({ tag: "line", x1: lane.x, x2: lane.x, y1: -4, y2: box.height, stroke: lane.color,
+    "stroke-width": 2, "stroke-opacity": 0.3, "stroke-dasharray": i < 2 ? "4 5" : "" });
+  for (const row of rows.querySelectorAll(".row")) {
+    const r = row.getBoundingClientRect(), y = r.top + r.height / 2 - box.top;
+    const a = lanes[+row.dataset.from], b = lanes[+row.dataset.to], dir = Math.sign(b.x - a.x);
+    const tip = b.x - dir * 3, back = b.x - dir * 14;
+    add({ tag: "circle", cx: a.x, cy: y, r: 4.5, fill: a.color });
+    add({ tag: "line", x1: a.x, x2: back, y1: y, y2: y, stroke: b.color, "stroke-width": 2.5,
+      "stroke-dasharray": { event: "6 4", read: "1.5 4.5" }[row.dataset.kind] ?? "", "stroke-linecap": "round" });
+    add({ tag: "path", d: `M${back} ${y - 6.5} L${tip} ${y} L${back} ${y + 6.5} Z`, fill: b.color });
+  }
+  document.body.dataset.ready = "1";
+});
+</script>
+</body>
+</html>

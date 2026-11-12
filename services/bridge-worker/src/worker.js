@@ -114,6 +114,13 @@ export class Journal extends DurableObject {
   rows() {
     return this.sql.exec("SELECT json FROM rows").toArray().map((r) => JSON.parse(r.json));
   }
+  putIfAbsent(k, v) {
+    this.sql.exec("INSERT OR IGNORE INTO kv VALUES (?, ?)", k, v);
+  }
+  /** Adds one to a counter. */
+  count(k) {
+    this.sql.exec("INSERT INTO kv VALUES (?, '1') ON CONFLICT(k) DO UPDATE SET v = CAST(v AS INTEGER) + 1", k);
+  }
   /** Every stored value whose key starts with `prefix`, as { key: value }. */
   withPrefix(prefix) {
     const rows = this.sql.exec("SELECT k, v FROM kv WHERE substr(k, 1, ?) = ?", prefix.length, prefix).toArray();
@@ -270,11 +277,13 @@ async function keepFunded(env, c, log) {
       const hash = await p.signer.sendTransaction({ to: p.to, value: p.send });
       await p.client.waitForTransactionReceipt({ hash });
       log.push(`funded ${p.name} with ${p.send}: ${hash}`);
+      await journalOf(env).put(`funding:${hash}`, JSON.stringify({ at: Math.floor(Date.now() / 1000), name: p.name, kind: "refill", amount: Number(p.send) / 1e18 }));
     }
     if (p.debt > 0n) {
       const hash = await p.signer.writeContract({ address: p.to, abi: ABI, functionName: "coverDebt" });
       await p.client.waitForTransactionReceipt({ hash });
       log.push(`covered ${p.name} debt ${p.debt}: ${hash}`);
+      await journalOf(env).put(`funding:${hash}`, JSON.stringify({ at: Math.floor(Date.now() / 1000), name: p.name, kind: "cover", amount: Number(p.debt) / 1e18 }));
     }
   }
 }
@@ -315,6 +324,40 @@ async function status(env, c) {
 }
 
 const JOURNAL_CRON = "*/2 * * * *"; // must match wrangler.toml
+
+/** Counts each bridge run as ok or failed (and keeps the last failure), for the page's record of running unattended. */
+async function tallied(env, runs) {
+  const journal = journalOf(env);
+  await journal.putIfAbsent("runs:since", String(Math.floor(Date.now() / 1000)));
+  try {
+    await runs;
+    await journal.count("runs:ok");
+  } catch (err) {
+    await journal.count("runs:failed");
+    await journal.put("runs:lastFailure", JSON.stringify({ at: Math.floor(Date.now() / 1000), message: String(err.message).slice(0, 300) }));
+    throw err;
+  }
+}
+
+/** What the system did on its own since the deployment, from the journal. */
+function autonomy(env, rows, kv) {
+  const txs = (pred) => new Set(rows.filter(pred).map((r) => r.tx)).size;
+  const funding = Object.entries(kv).filter(([k]) => k.startsWith("funding:")).map(([, v]) => JSON.parse(v));
+  return {
+    since: Number(env.DEPLOYED_AT),
+    runsSince: Number(kv["runs:since"] ?? 0),
+    runsOk: Number(kv["runs:ok"] ?? 0),
+    runsFailed: Number(kv["runs:failed"] ?? 0),
+    lastFailure: kv["runs:lastFailure"] ? JSON.parse(kv["runs:lastFailure"]) : null,
+    verdicts: rows.filter((r) => r.name === "VerdictSealed").length,
+    reactiveTxs: txs((r) => r.chain === "lasna"),
+    callbacks: txs((r) => ["PositionOpened", "PositionClosed", "OpenRejected", "CloseIgnored"].includes(r.name)),
+    ranges: rows.filter((r) => r.name === "PriceRange").length,
+    fastRanges: Object.keys(kv).filter((k) => k.startsWith("fast:")).length,
+    refills: funding.filter((f) => f.kind === "refill").length,
+    covers: funding.filter((f) => f.kind === "cover").length,
+  };
+}
 const journalOf = (env) => env.JOURNAL.get(env.JOURNAL.idFromName("proof"));
 const LOG_SPAN = 40_000; // blocks per eth_getLogs call: catches up from the deployment in a few runs, then ~300 a minute
 const SAFE_LAG = { base: 10, lasna: 3 }; // stay this many blocks behind the head, out of reach of a short reorg
@@ -373,12 +416,14 @@ async function record(env) {
   const c = clients(env);
   const journal = journalOf(env);
   await index(env, c, journal);
-  const proof = buildProof(await journal.rows());
+  const rows = await journal.rows();
+  const proof = buildProof(rows);
   const ai = await keepDossier(env, journal, proof.verdicts);
   for (const v of proof.verdicts) v.ai = ai[`ai:${v.seq}`] ? JSON.parse(ai[`ai:${v.seq}`]) : null;
   const fast = await journal.withPrefix("fast:"); // when Binance touched the level, for ranges the fast watch sent
   for (const r of Object.values(proof.ranges).flat()) if (fast[`fast:${r.tx}`]) r.fast = JSON.parse(fast[`fast:${r.tx}`]);
-  const snapshot = { at: Math.floor(Date.now() / 1000), status: await status(env, c), ...proof };
+  const kv = { ...(await journal.withPrefix("runs:")), ...(await journal.withPrefix("funding:")), ...fast };
+  const snapshot = { at: Math.floor(Date.now() / 1000), status: await status(env, c), autonomy: autonomy(env, rows, kv), ...proof };
   await journal.put("snapshot", JSON.stringify(snapshot));
 }
 
@@ -392,7 +437,7 @@ const PAGE_HEADERS = {
 export default {
   async scheduled(event, env, ctx) {
     // separate cron triggers, so the journal never spends the bridge's CPU budget nor fails its run
-    ctx.waitUntil(event.cron === JOURNAL_CRON ? record(env) : run(env, new Date(event.scheduledTime)));
+    ctx.waitUntil(event.cron === JOURNAL_CRON ? record(env) : tallied(env, run(env, new Date(event.scheduledTime))));
   },
   async fetch(request, env) {
     if (request.method !== "GET" && request.method !== "HEAD") return new Response("GET only", { status: 405 });

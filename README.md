@@ -43,7 +43,9 @@ closing are decided on-chain, by `TallyReactive`, from events.
 
 **Live proof page:** <https://tally-reactive-bridge.andrifullstackdev.workers.dev/>. Every verdict since the
 deployment, its loop drawn across both chains with a link to each transaction and the measured time to open and
-close, the price ranges sent per symbol, and the balances and debts of both paying contracts. The Worker indexes the
+close; why the agent decided (the analysts' claims, the checker, the judge, the models and their cost) with a button
+that recomputes the dossier's hash in your browser and compares it with the hash sealed on-chain; what the system has
+done unattended; the price ranges sent per symbol; and the balances and debts of both paying contracts. The Worker indexes the
 contracts' events from public RPCs into a journal (a Durable Object) every 2 minutes, so a page view reads one stored
 snapshot and never an RPC; the raw data is at [`/api/proof`](https://tally-reactive-bridge.andrifullstackdev.workers.dev/api/proof).
 
@@ -89,8 +91,13 @@ missed it.
 - **When a range is sent.** The Worker grows the range minute by minute and sends it only when it touches a level,
   when a newer position needs its own start, or every 4 hours while a position is open. Gaps and fallbacks are
   visible on-chain, so the bridge can be lazy but it cannot be selective without leaving a trace.
-- **Source.** One-minute Binance klines, fetched by a Cloudflare Durable Object pinned to Europe (Binance answers
-  US data centers with HTTP 451). Kraken and Coinbase are fallbacks, and every `PriceRange` names its source.
+- **Fast watch.** When the last minute traded within 0.50% of a stop or a target, the Worker arms a watch that
+  reads one-second candles every 2 seconds and sends the range at the first touched second, instead of waiting for
+  the minute to close. The range still covers every second since the coverage (whole minutes from 1m candles, the
+  edges from 1s candles), so the contract's rules do not change. The second Binance traded at the level is kept,
+  and the page shows the time from that trade to the close.
+- **Source.** Binance klines, fetched by a Cloudflare Durable Object pinned to Europe (Binance answers US data
+  centers with HTTP 451). Kraken and Coinbase are fallbacks, and every `PriceRange` names its source.
 - **Bounds in the contract.** Ranges never overlap or rewind, span at least a minute, and cannot end in the future.
 
 ## Measured, not claimed
@@ -103,9 +110,9 @@ records the three transaction hashes of every loop in [`bench/`](bench/):
 | Base Sepolia | 0.2 s | 22 | 1.6 s | 2.0 s | 2.2 s |
 
 On Base Sepolia, with 200 ms blocks, the full loop through Reactive Omni lands in 5 to 11 blocks. Once a range that
-touches a level reaches the chain, the close follows in about two seconds, with no keeper bot. The range itself
-reaches the chain within a minute or two of the touch: the Worker runs every minute and uses closed one-minute
-candles.
+touches a level reaches the chain, the close follows in about two seconds, with no keeper bot. Near a level, the fast
+watch sends that range a few seconds after Binance trades at it (one-second candles, checked every 2 seconds);
+farther away, the minute cron sends it within a minute or two of the touch.
 
 **Cost of one position:** four reactive transactions (verdict, open confirmed, range at a level, close confirmed)
 and two callbacks (open, close), asserted by a test. Measured on Lasna: about 0.0122 lREACT per reactive
@@ -158,14 +165,19 @@ vault wired in). The key is read from a file outside the repository and never pr
 
 ## How it fits the three tracks
 
-- **Reactive Meets AI**: the decisions come from open-weight models (bull, bear, judge, checker), sealed with their
-  receipts; the reactive contract acts on them, and each execution points back to the dossier.
+- **Reactive Meets AI**: the decisions come from open-weight models (bull and bear analysts, a checker, a judge;
+  24 model calls by 6 models for dossier 842, $0.049), sealed with their receipts; the reactive contract acts on
+  them, and each execution points back to the dossier. The proof page shows each side's case and the rulings, and
+  recomputes the dossier's hash (SHA-256 of RFC 8785 canonical JSON) in the visitor's browser to match it with the
+  hash in the verdict's transaction.
 - **Every Second Counts**: a stop or target closes about two seconds after the range reaches Base Sepolia,
-  measured loop by loop, and no touch is lost between reports.
+  measured loop by loop; near a level, the fast watch puts that range on-chain seconds after Binance trades at the
+  level; and no touch is lost between reports, because a range holds every price in its window.
 - **Set It and Forget It**: it runs by itself. The agent seals verdicts three times a day, the Worker carries them
   and the ranges every minute, and the reactive contract does the rest. Every 10 minutes the Worker also covers any
   debt and refills the reactive contract (lREACT) and the vault (ETH) from the testnet wallet when they run low, so
-  a contract never stops being served for lack of funds, the failure that stopped v1 for a night.
+  a contract never stops being served for lack of funds, the failure that stopped v1 for a night. The page keeps the
+  record: bridge runs and failures, verdicts carried, reactive transactions, callbacks, ranges, refills.
 
 ## Repository map
 

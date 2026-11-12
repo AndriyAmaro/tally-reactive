@@ -102,6 +102,11 @@ section { margin-top: 3.5rem; }
 .nomatch { color: var(--stop); font-weight: 600; }
 @media (max-width: 44rem) { .case { grid-template-columns: 1fr; } }
 
+/* Left alone */
+dl.alone { grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: 0.75rem 1.5rem; }
+dl.alone div { display: flex; justify-content: space-between; gap: 1rem; border-bottom: 1px solid var(--rule); padding-bottom: 0.35rem; }
+dl.alone dd { font-weight: 600; }
+
 /* Tables */
 .table-wrap { overflow-x: auto; border: 1px solid var(--rule); border-radius: 6px; background: var(--sheet); margin-top: 1rem; }
 table { border-collapse: collapse; width: 100%; font-size: 0.9375rem; }
@@ -148,6 +153,12 @@ footer { margin-top: 4rem; font-size: 0.8125rem; color: var(--ink-2); }
     <p class="lede">An AI agent seals a trading verdict three times a day. Reactive Network contracts open a paper position for it, and close it when Binance candles touch its stop or target. Every step below is a transaction you can open.</p>
     <p class="fresh" id="fresh" aria-live="polite">Reading the chains…</p>
   </header>
+
+  <section aria-labelledby="alone-title">
+    <h2 id="alone-title">Left alone</h2>
+    <p class="muted" id="alone-sub"></p>
+    <div class="box"><dl class="alone" id="alone"></dl></div>
+  </section>
 
   <section aria-labelledby="loop-title">
     <div class="loop-head">
@@ -389,6 +400,26 @@ function renderContracts() {
     el("td", {}, el("a", { href: EXPLORER[chain] + "address/" + addr, class: "hash", target: "_blank", rel: "noopener" }, addr)))));
 }
 
+function renderAlone() {
+  const a = proof.autonomy;
+  if (!a) return;
+  const days = (proof.at - a.since) / 86400;
+  const runs = a.runsOk + a.runsFailed;
+  document.getElementById("alone-sub").textContent =
+    `Running on its own since ${utc(a.since, true)}, ${days < 2 ? span(proof.at - a.since) : days.toFixed(1) + " days"}. Nobody presses a button: the agent seals verdicts, the Worker carries them, keeps the contracts funded and watches prices, and the reactive contract decides.`
+    + (a.lastFailure ? ` Last failed run: ${utc(a.lastFailure.at, true)}, "${a.lastFailure.message}".` : "");
+  const item = (label, value) => el("div", {}, el("dt", {}, label), el("dd", {}, String(value)));
+  document.getElementById("alone").replaceChildren(
+    item(`Bridge runs since ${utc(a.runsSince || proof.at, true)}`, runs.toLocaleString("en-US")),
+    item("Failed runs", runs ? `${a.runsFailed} (${(100 * a.runsFailed / runs).toFixed(1)}%)` : "0"),
+    item("Verdicts carried on-chain", a.verdicts),
+    item("Reactive transactions on Lasna", a.reactiveTxs),
+    item("Callbacks on Base Sepolia", a.callbacks),
+    item("Price ranges sent", a.ranges),
+    item("Of those, by the fast watch", a.fastRanges),
+    item("Refills and debt covers", a.refills + a.covers));
+}
+
 function renderFresh() {
   const node = document.getElementById("fresh");
   const age = Math.max(0, Math.floor(Date.now() / 1000) - proof.at);
@@ -411,7 +442,7 @@ async function load() {
     const first = proof === null;
     proof = body;
     if (selected === null || !proof.verdicts.some((v) => v.seq === selected)) selected = proof.verdicts.find((v) => v.status !== "sealed" && !v.status.startsWith("skipped"))?.seq ?? proof.verdicts[0]?.seq ?? null;
-    renderFresh(); renderVerdicts(); renderRanges(); renderMoney(); renderContracts();
+    renderFresh(); renderAlone(); renderVerdicts(); renderRanges(); renderMoney(); renderContracts();
     if (first) { renderLoop(); renderAi(); }
     else if (!document.getElementById("verify-out")?.childNodes.length) renderAi(); // keep a shown hash check
   } catch (err) {

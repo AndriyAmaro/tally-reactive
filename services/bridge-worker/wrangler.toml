@@ -40,4 +40,5 @@ LEDGER_BASE = "https://raw.githubusercontent.com/AndriyAmaro/tally-desk/otari/le
 FIRST_SEQ = "842"
 # first blocks of the v2 deployment (deployments/base_sepolia.json): where the journal starts reading
 FROM_BLOCK = "57650229"
+DEPLOYED_AT = "1794451929" # 2026-11-12T02:52:09Z, deployments/base_sepolia.json
 LASNA_FROM_BLOCK = "8131865"

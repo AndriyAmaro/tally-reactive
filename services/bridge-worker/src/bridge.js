@@ -11,6 +11,10 @@ const iso = (t) => new Date(t * 1000).toISOString().replace(".000Z", "Z");
 
 export const BINANCE_KLINES = "https://api-gcp.binance.com/api/v3/klines?";
 
+/** Binance klines of one interval ("1s" or "1m") in [from, to), as the URL the relay accepts. */
+export const binanceKlines = (symbol, interval, from, to) =>
+  `${BINANCE_KLINES}symbol=${symbol}&interval=${interval}&startTime=${from * 1000}&endTime=${to * 1000 - 1}&limit=1000`;
+
 /**
  * One-minute candles for USDT pairs, tried in order, as { t, h, l, c } with 8-decimal prices. Binance first: the
  * ledger's levels and its own stop and target checks use Binance candles, so the same source gives the same touches.
@@ -105,6 +109,49 @@ export function planRange({ feedCoveredUntil, positions, candles, nowS }) {
   const touched = positions.some((p) => p.coveredUntil <= start && hit(p.side, low, high, p.stop, p.target) !== 0);
   const why = touched ? "touch" : to === next ? "open" : to - start >= HEARTBEAT_S ? "heartbeat" : null;
   return why && { from: start, to, low, high, close: window.at(-1).c, why };
+}
+
+// The fast watch: while the price is near a level, a Durable Object checks one-second candles every few seconds and
+// sends the range the moment a level is touched, instead of waiting for the minute to close and the next cron run.
+export const ARM_BPS = 50n; // arm when the last price is within 0.50% of a stop or a target
+
+/** Whether `price` is within ARM_BPS of any position's stop or target (8-decimal BigInt prices). */
+export function nearLevel(positions, price) {
+  const near = (level) => (level > price ? level - price : price - level) * 10_000n <= level * ARM_BPS;
+  return positions.some((p) => near(p.stop) || near(p.target));
+}
+
+/** The low, high and close of candles of any interval, oldest first. */
+export function rangeOf(candles) {
+  let low = candles[0].l, high = candles[0].h;
+  for (const c of candles) {
+    if (c.l < low) low = c.l;
+    if (c.h > high) high = c.h;
+  }
+  return { low, high, close: candles.at(-1).c };
+}
+
+/**
+ * The window of a fast range at a touch, from one-second candles, or null. It starts where the positions' coverage
+ * ends and ends after the last closed second; null when nothing touched a level, when the window is under the
+ * contract's one-minute minimum (it grows on the next check), or when a newer position's coverage starts inside it
+ * (the minute cron splits the range there first, as planRange does).
+ */
+export function fastWindow({ feedCoveredUntil, positions, seconds, nowS }) {
+  if (positions.length === 0) return null;
+  const from = Math.max(feedCoveredUntil, Math.min(...positions.map((p) => p.coveredUntil)));
+  if (positions.some((p) => p.coveredUntil > from)) return null;
+  const closed = seconds.filter((c) => c.t >= from && c.t + 1 <= nowS);
+  const touch = closed.find((c) => positions.some((p) => hit(p.side, c.l, c.h, p.stop, p.target) !== 0));
+  if (!touch) return null;
+  const to = closed.at(-1).t + 1;
+  return to - from >= MINUTE ? { from, to, touchAt: touch.t } : null;
+}
+
+/** How to fetch a window at Binance's granularity: whole minutes as 1m candles, the partial minutes as 1s candles. */
+export function windowPieces(from, to) {
+  const a = Math.min(Math.ceil(from / MINUTE) * MINUTE, to), b = Math.max(Math.floor(to / MINUTE) * MINUTE, a);
+  return [["1s", from, a], ["1m", a, b], ["1s", b, to]].filter(([, s, e]) => e > s);
 }
 
 /**

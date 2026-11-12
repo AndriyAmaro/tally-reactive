@@ -2,7 +2,9 @@
 //   - every 5 minutes: publish any sealed Tally Desk verdict the VerdictBoard has not seen;
 //   - every minute: for each symbol with an open position, build the price range (low, high, close) of the minutes
 //     since the positions' coverage ended, from one-minute candles, and report it when it touches a level, when a
-//     newer position needs its own start, or every 4 hours.
+//     newer position needs its own start, or every 4 hours;
+//   - while the price is within 0.50% of a level, a fast watch checks one-second candles every 2 seconds and reports
+//     the range as soon as a level is touched, without waiting for the minute to close.
 // It decides nothing: opening and closing are decided on-chain by TallyReactive on Reactive Lasna, from the ranges.
 // Every 2 minutes, in its own invocation, it indexes the loop's events on both chains into a journal (a Durable Object) and stores a snapshot
 // for the public proof page: GET / is the page, GET /api/proof its data (public chain data only, no key, no secret).
@@ -10,7 +12,10 @@ import { DurableObject } from "cloudflare:workers";
 import { createPublicClient, createWalletClient, defineChain, http, parseAbi, parseEther, toHex } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { baseSepolia } from "viem/chains";
-import { BINANCE_KLINES, CANDLE_SOURCES, MINUTE, OPEN, SYMBOLS, dossiersFromTail, planRange, publishArgs, symbol32, topUp } from "./bridge.js";
+import {
+  BINANCE_KLINES, CANDLE_SOURCES, MINUTE, OPEN, SYMBOLS, binanceKlines, dossiersFromTail, fastWindow, nearLevel, planRange,
+  publishArgs, rangeOf, symbol32, topUp, windowPieces,
+} from "./bridge.js";
 import { aiSummary, canonical, dossierDigest } from "./dossier.js";
 import { buildProof, decodeRow } from "./journal.js";
 import PAGE from "./page.html";
@@ -20,9 +25,12 @@ const PAGE_HTML = PAGE.replace("/*CANONICAL*/", canonical.toString());
 
 const USER_AGENT = "tally-reactive-bridge/1.0";
 
+const TICK_MS = 2000; // how often an armed fast watch checks one-second candles
+
 /**
  * Fetches Binance klines from a European data center: the Durable Object is created with a location hint and stays
  * there, while cron runs may land in the US, where Binance answers 451. It relays Binance kline URLs and nothing else.
+ * It also runs the fast watch (armed by the minute cron near a level), since it sits next to Binance.
  */
 export class BinanceRelay extends DurableObject {
   async fetch(request) {
@@ -30,6 +38,56 @@ export class BinanceRelay extends DurableObject {
     if (!target.startsWith(BINANCE_KLINES)) return new Response("only Binance klines", { status: 400 });
     return fetch(target, { headers: { "User-Agent": USER_AGENT } });
   }
+
+  /** Watches one symbol until `watch.until` (unix seconds); the minute cron re-arms it while the price stays near. */
+  async arm(watch) {
+    await this.ctx.storage.put(`watch:${watch.symbol}`, watch);
+    if ((await this.ctx.storage.getAlarm()) === null) await this.ctx.storage.setAlarm(Date.now() + TICK_MS);
+  }
+
+  async alarm() {
+    const nowS = Math.floor(Date.now() / 1000);
+    let live = 0;
+    for (const [key, watch] of await this.ctx.storage.list({ prefix: "watch:" })) {
+      let done = watch.until < nowS;
+      if (!done) {
+        try {
+          done = await fastCheck(this.env, watch, nowS);
+        } catch (err) {
+          console.error(`fast watch ${watch.symbol}: ${err.message}`);
+        }
+      }
+      if (done) await this.ctx.storage.delete(key);
+      else live++;
+    }
+    if (live) await this.ctx.storage.setAlarm(Date.now() + TICK_MS);
+  }
+}
+
+/**
+ * One check of an armed watch: the last 90 one-second candles; at a touch, the whole window since the coverage (1m
+ * candles for whole minutes, 1s at the edges) goes out as one range. Returns true when the watch is finished: a range
+ * was sent, or the feed moved since the watch was armed (stale; the minute cron re-arms it with fresh state).
+ */
+async function fastCheck(env, watch, nowS) {
+  const read = CANDLE_SOURCES[0].read;
+  const klines = async (interval, from, to) => read(await (await getJson(binanceKlines(watch.symbol, interval, from, to))).json());
+  const seconds = await klines("1s", Math.max(watch.from, nowS - 90), nowS + 1);
+  const window = fastWindow({ feedCoveredUntil: watch.feedCoveredUntil, positions: watch.positions, seconds, nowS });
+  if (!window) return false;
+  const c = clients(env);
+  const key = symbol32(watch.symbol);
+  const feed = Number(await c.base.readContract({ address: env.FEED, abi: ABI, functionName: "coveredUntil", args: [key] }));
+  if (feed !== watch.feedCoveredUntil) return true;
+  const pieces = await Promise.all(windowPieces(window.from, window.to).map(([interval, s, e]) => klines(interval, s, e)));
+  const { low, high, close } = rangeOf(pieces.flat().filter((k) => k.t >= window.from && k.t < window.to));
+  const args = [key, low, high, close, BigInt(window.from), BigInt(window.to), symbol32("binance")];
+  const hash = await c.wallet.writeContract({ address: env.FEED, abi: ABI, functionName: "report", args });
+  const sentAt = Math.floor(Date.now() / 1000);
+  await journalOf(env).put(`fast:${hash}`, JSON.stringify({ symbol: watch.symbol, touchAt: window.touchAt, detectedAt: nowS, sentAt }));
+  await c.base.waitForTransactionReceipt({ hash });
+  console.log(`fast range ${watch.symbol} ${window.from}-${window.to} touch at ${window.touchAt} low ${low} high ${high}: ${hash}`);
+  return true;
 }
 
 /** The loop's events from both chains, decoded, plus a key-value table for the indexing cursors and the snapshot. */
@@ -107,8 +165,10 @@ async function getJson(url, init) {
   return res;
 }
 
+const relayOf = (env) => env.RELAY.get(env.RELAY.idFromName("binance"), { locationHint: "weur" });
+
 async function relayed(env, url) {
-  const relay = env.RELAY.get(env.RELAY.idFromName("binance"), { locationHint: "weur" });
+  const relay = relayOf(env);
   const res = await relay.fetch(`https://relay/?u=${encodeURIComponent(url)}`);
   if (!res.ok) throw new Error(`${url}: HTTP ${res.status}`);
   return res;
@@ -167,7 +227,15 @@ async function reportRanges(env, c, log, nowS) {
     if (nowS - from < 2 * MINUTE) continue; // not one closed minute yet
     const { candles, source } = await marketCandles(env, symbol, from, nowS);
     const plan = planRange({ feedCoveredUntil, positions, candles, nowS });
-    if (!plan) continue;
+    if (!plan) {
+      const last = candles.at(-1);
+      if (source === "binance" && last && (nearLevel(positions, last.l) || nearLevel(positions, last.h))) {
+        const watched = positions.map(({ side, coveredUntil, stop, target }) => ({ side, coveredUntil, stop, target }));
+        await relayOf(env).arm({ symbol, positions: watched, feedCoveredUntil, from, until: nowS + 75 });
+        log.push(`fast watch armed on ${symbol} (last ${last.l}-${last.h})`);
+      }
+      continue;
+    }
     const args = [key, plan.low, plan.high, plan.close, BigInt(plan.from), BigInt(plan.to), symbol32(source)];
     const hash = await c.wallet.writeContract({ address: env.FEED, abi: ABI, functionName: "report", args });
     await c.base.waitForTransactionReceipt({ hash });
@@ -308,6 +376,8 @@ async function record(env) {
   const proof = buildProof(await journal.rows());
   const ai = await keepDossier(env, journal, proof.verdicts);
   for (const v of proof.verdicts) v.ai = ai[`ai:${v.seq}`] ? JSON.parse(ai[`ai:${v.seq}`]) : null;
+  const fast = await journal.withPrefix("fast:"); // when Binance touched the level, for ranges the fast watch sent
+  for (const r of Object.values(proof.ranges).flat()) if (fast[`fast:${r.tx}`]) r.fast = JSON.parse(fast[`fast:${r.tx}`]);
   const snapshot = { at: Math.floor(Date.now() / 1000), status: await status(env, c), ...proof };
   await journal.put("snapshot", JSON.stringify(snapshot));
 }

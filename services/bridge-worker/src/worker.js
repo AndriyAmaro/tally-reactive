@@ -9,7 +9,7 @@
 // Every 2 minutes, in its own invocation, it indexes the loop's events on both chains into a journal (a Durable Object) and stores a snapshot
 // for the public proof page: GET / is the page, GET /api/proof its data (public chain data only, no key, no secret).
 import { DurableObject } from "cloudflare:workers";
-import { createPublicClient, createWalletClient, defineChain, http, parseAbi, parseEther, toHex } from "viem";
+import { createPublicClient, createWalletClient, defineChain, http, nonceManager, parseAbi, parseEther, toHex } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { baseSepolia } from "viem/chains";
 import {
@@ -25,7 +25,8 @@ const PAGE_HTML = PAGE.replace("/*CANONICAL*/", canonical.toString());
 
 const USER_AGENT = "tally-reactive-bridge/1.0";
 
-const TICK_MS = 2000; // how often an armed fast watch checks one-second candles
+const TICK_MS = 1000; // how often an armed fast watch checks one-second candles, from the start of one check to the next
+const REPORT_GAS = 120_000n; // a report uses ~36k gas (~70k on a symbol's first): a fixed limit skips the estimate
 
 /**
  * Fetches Binance klines from a European data center: the Durable Object is created with a location hint and stays
@@ -46,21 +47,21 @@ export class BinanceRelay extends DurableObject {
   }
 
   async alarm() {
-    const nowS = Math.floor(Date.now() / 1000);
-    let live = 0;
-    for (const [key, watch] of await this.ctx.storage.list({ prefix: "watch:" })) {
-      let done = watch.until < nowS;
-      if (!done) {
-        try {
-          done = await fastCheck(this.env, watch, nowS);
-        } catch (err) {
-          console.error(`fast watch ${watch.symbol}: ${err.message}`);
-        }
+    const started = Date.now();
+    const nowS = Math.floor(started / 1000);
+    const watches = [...(await this.ctx.storage.list({ prefix: "watch:" }))];
+    // every symbol at once, so a range being sent for one never delays the check of another
+    const done = await Promise.all(watches.map(async ([, watch]) => {
+      if (watch.until < nowS) return true;
+      try {
+        return await fastCheck(this.env, watch, nowS);
+      } catch (err) {
+        console.error(`fast watch ${watch.symbol}: ${err.message}`);
+        return false;
       }
-      if (done) await this.ctx.storage.delete(key);
-      else live++;
-    }
-    if (live) await this.ctx.storage.setAlarm(Date.now() + TICK_MS);
+    }));
+    await Promise.all(watches.filter((_, i) => done[i]).map(([key]) => this.ctx.storage.delete(key)));
+    if (done.includes(false)) await this.ctx.storage.setAlarm(started + TICK_MS);
   }
 }
 
@@ -75,20 +76,23 @@ async function fastCheck(env, watch, nowS) {
   const seconds = await klines("1s", Math.max(watch.from, nowS - 90), nowS + 1);
   const window = fastWindow({ feedCoveredUntil: watch.feedCoveredUntil, positions: watch.positions, seconds, nowS });
   if (!window) return false;
+  const detectedAt = Math.floor(Date.now() / 1000);
   const c = clients(env);
   const key = symbol32(watch.symbol);
-  const feed = Number(await c.base.readContract({ address: env.FEED, abi: ABI, functionName: "coveredUntil", args: [key] }));
-  if (feed !== watch.feedCoveredUntil) return true;
   const plan = windowPieces(window.from, window.to);
-  const pieces = await Promise.all(plan.map(([interval, s, e]) => klines(interval, s, e)));
+  const [feed, ...pieces] = await Promise.all([
+    c.base.readContract({ address: env.FEED, abi: ABI, functionName: "coveredUntil", args: [key] }),
+    ...plan.map(([interval, s, e]) => klines(interval, s, e)),
+  ]);
+  if (Number(feed) !== watch.feedCoveredUntil) return true;
   // Binance has a 1m candle for every minute; fewer means a capped answer, and the minute cron takes over
   if (plan.some(([interval, s, e], i) => interval === "1m" && pieces[i].length !== (e - s) / MINUTE)) return false;
   const { low, high, close } = rangeOf(pieces.flat().filter((k) => k.t >= window.from && k.t < window.to));
   const args = [key, low, high, close, BigInt(window.from), BigInt(window.to), symbol32("binance")];
-  const hash = await c.wallet.writeContract({ address: env.FEED, abi: ABI, functionName: "report", args });
+  // no wait for the receipt: if the report fails, the feed stays where it was and the minute cron sends the range
+  const hash = await c.wallet.writeContract({ address: env.FEED, abi: ABI, functionName: "report", args, gas: REPORT_GAS });
   const sentAt = Math.floor(Date.now() / 1000);
-  await journalOf(env).put(`fast:${hash}`, JSON.stringify({ symbol: watch.symbol, touchAt: window.touchAt, detectedAt: nowS, sentAt }));
-  await c.base.waitForTransactionReceipt({ hash });
+  await journalOf(env).put(`fast:${hash}`, JSON.stringify({ symbol: watch.symbol, touchAt: window.touchAt, detectedAt, sentAt }));
   console.log(`fast range ${watch.symbol} ${window.from}-${window.to} touch at ${window.touchAt} low ${low} high ${high}: ${hash}`);
   return true;
 }
@@ -161,7 +165,8 @@ const lasna = defineChain({
 function clients(env) {
   const base = createPublicClient({ chain: baseSepolia, transport: http(env.BASE_RPC) });
   const reactive = createPublicClient({ chain: lasna, transport: http(env.LASNA_RPC) });
-  const account = env.PUBLISHER_KEY ? privateKeyToAccount(env.PUBLISHER_KEY) : null;
+  // nonceManager counts in-flight transactions, so two symbols reported in the same second never share a nonce
+  const account = env.PUBLISHER_KEY ? privateKeyToAccount(env.PUBLISHER_KEY, { nonceManager }) : null;
   const wallet = account && createWalletClient({ account, chain: baseSepolia, transport: http(env.BASE_RPC) });
   const lasnaWallet = account && createWalletClient({ account, chain: lasna, transport: http(env.LASNA_RPC) });
   // sepolia.base.org caps eth_getLogs at 200 blocks (40 s of Base Sepolia); the journal reads logs from publicnode
@@ -277,20 +282,21 @@ async function funding(env, c) {
 async function keepFunded(env, c, log) {
   const f = await funding(env, c);
   const plans = [
-    { name: "reactive", client: c.reactive, signer: c.lasnaWallet, to: env.REACTIVE, debt: f.reactiveDebt,
+    // Lasna refuses EIP-1559 transactions with a zero tip ("Missing or invalid parameters"): send legacy ones there
+    { name: "reactive", client: c.reactive, signer: c.lasnaWallet, to: env.REACTIVE, debt: f.reactiveDebt, tx: { type: "legacy" },
       send: topUp(f.reactive, FUNDING.reactive.low, FUNDING.reactive.amount, f.lasnaWallet, FUNDING.reactive.reserve) },
     { name: "vault", client: c.base, signer: c.wallet, to: env.VAULT, debt: f.vaultDebt,
       send: topUp(f.vault, FUNDING.vault.low, FUNDING.vault.amount, f.baseWallet, FUNDING.vault.reserve) },
   ];
   for (const p of plans) {
     if (p.send > 0n) {
-      const hash = await p.signer.sendTransaction({ to: p.to, value: p.send });
+      const hash = await p.signer.sendTransaction({ to: p.to, value: p.send, ...p.tx });
       await p.client.waitForTransactionReceipt({ hash });
       log.push(`funded ${p.name} with ${p.send}: ${hash}`);
       await journalOf(env).put(`funding:${hash}`, JSON.stringify({ at: Math.floor(Date.now() / 1000), name: p.name, kind: "refill", amount: Number(p.send) / 1e18 }));
     }
     if (p.debt > 0n) {
-      const hash = await p.signer.writeContract({ address: p.to, abi: ABI, functionName: "coverDebt" });
+      const hash = await p.signer.writeContract({ address: p.to, abi: ABI, functionName: "coverDebt", ...p.tx });
       await p.client.waitForTransactionReceipt({ hash });
       log.push(`covered ${p.name} debt ${p.debt}: ${hash}`);
       await journalOf(env).put(`funding:${hash}`, JSON.stringify({ at: Math.floor(Date.now() / 1000), name: p.name, kind: "cover", amount: Number(p.debt) / 1e18 }));

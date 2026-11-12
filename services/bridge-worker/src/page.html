@@ -16,32 +16,32 @@
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --paper: #12171d; --sheet: #182029; --ink: #e4eae2; --ink-2: #9aa8b4; --rule: #2b3743;
+    --paper: #12171d; --sheet: #182029; --ink: #e4eae2; --ink-2: #b2bec8; --rule: #2b3743;
     --base: #86a6ff; --lasna: #bb97f2; --stop: #f08a78; --target: #6fcb97; --warn: #f2c66d; --warn-bg: #2e2612;
     color-scheme: dark;
   }
 }
 :root[data-theme="dark"] {
-  --paper: #12171d; --sheet: #182029; --ink: #e4eae2; --ink-2: #9aa8b4; --rule: #2b3743;
+  --paper: #12171d; --sheet: #182029; --ink: #e4eae2; --ink-2: #b2bec8; --rule: #2b3743;
   --base: #86a6ff; --lasna: #bb97f2; --stop: #f08a78; --target: #6fcb97; --warn: #f2c66d; --warn-bg: #2e2612;
   color-scheme: dark;
 }
 * { box-sizing: border-box; }
 body {
   margin: 0; background: var(--paper); color: var(--ink);
-  font: 400 1rem/1.55 "Spline Sans", system-ui, sans-serif; font-variant-numeric: tabular-nums;
+  font: 400 1.0625rem/1.6 "Spline Sans", system-ui, sans-serif; font-variant-numeric: tabular-nums;
 }
-main { max-width: 68rem; margin: 0 auto; padding: 2.5rem 1rem 4rem; }
+main { max-width: 76rem; margin: 0 auto; padding: 2.5rem 1rem 4rem; }
 a { color: inherit; text-decoration-color: var(--rule); text-underline-offset: 0.2em; }
 a:hover { text-decoration-color: currentColor; }
 :focus-visible { outline: 2px solid var(--base); outline-offset: 2px; border-radius: 2px; }
-code, .hash { font-family: "Spline Sans Mono", ui-monospace, monospace; font-size: 0.875em; }
+code, .hash { font-family: "Spline Sans Mono", ui-monospace, monospace; font-size: 0.9em; }
 h1 { font-size: 2.25rem; line-height: 1.1; font-weight: 600; letter-spacing: -0.02em; margin: 0 0 0.75rem; max-width: 20ch; }
-h2 { font-size: 1.25rem; font-weight: 600; margin: 0 0 0.25rem; }
+h2 { font-size: 1.5rem; font-weight: 600; letter-spacing: -0.01em; margin: 0 0 0.4rem; }
 p { margin: 0 0 1rem; max-width: 66ch; }
 .lede { font-size: 1.125rem; color: var(--ink-2); }
 .muted { color: var(--ink-2); }
-.small { font-size: 0.8125rem; }
+.small { font-size: 0.875rem; }
 section { margin-top: 3.5rem; }
 .fresh { font-size: 0.9375rem; color: var(--ink-2); }
 .fresh b { color: var(--ink); font-weight: 500; }
@@ -71,10 +71,10 @@ section { margin-top: 3.5rem; }
 .step.lasna.done::after { background: var(--lasna); }
 .card { background: var(--sheet); border: 1px solid var(--rule); border-radius: 6px; padding: 0.6rem 0.85rem; display: inline-block; max-width: 100%; text-align: left; }
 .card .what { font-weight: 500; }
-.card .meta { font-size: 0.8125rem; color: var(--ink-2); }
+.card .meta { font-size: 0.875rem; color: var(--ink-2); }
 .card .num { font-weight: 600; }
 .card.waiting { border-style: dashed; background: transparent; }
-.gap { grid-column: 1 / -1; text-align: center; font-size: 0.8125rem; color: var(--ink-2); margin: -0.25rem 0 0.75rem; }
+.gap { grid-column: 1 / -1; text-align: center; font-size: 0.875rem; color: var(--ink-2); margin: -0.25rem 0 0.75rem; }
 .gap span { background: var(--paper); padding: 0 0.5rem; position: relative; z-index: 1; }
 .stop { color: var(--stop); }
 .target { color: var(--target); }
@@ -85,8 +85,8 @@ section { margin-top: 3.5rem; }
 /* The agent's case */
 .case { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-top: 1rem; }
 .side h3 { font-size: 1rem; font-weight: 600; margin: 0 0 0.15rem; }
-.side .meta { font-size: 0.8125rem; color: var(--ink-2); margin-bottom: 0.5rem; }
-.side ul { margin: 0; padding-left: 1.1rem; font-size: 0.9375rem; }
+.side .meta { font-size: 0.875rem; color: var(--ink-2); margin-bottom: 0.5rem; }
+.side ul { margin: 0; padding-left: 1.1rem; font-size: 1rem; }
 .side li { margin-bottom: 0.35rem; }
 .side.bull h3 { color: var(--target); }
 .side.bear h3 { color: var(--stop); }
@@ -109,9 +109,9 @@ dl.alone dd { font-weight: 600; }
 
 /* Tables */
 .table-wrap { overflow-x: auto; border: 1px solid var(--rule); border-radius: 6px; background: var(--sheet); margin-top: 1rem; }
-table { border-collapse: collapse; width: 100%; font-size: 0.9375rem; }
-th, td { text-align: left; padding: 0.55rem 0.85rem; border-bottom: 1px solid var(--rule); white-space: nowrap; }
-th { font-weight: 500; color: var(--ink-2); font-size: 0.8125rem; }
+table { border-collapse: collapse; width: 100%; font-size: 1rem; }
+th, td { text-align: left; padding: 0.75rem 1rem; border-bottom: 1px solid var(--rule); white-space: nowrap; }
+th { font-weight: 600; color: var(--ink); font-size: 0.9375rem; background: color-mix(in srgb, var(--rule) 35%, transparent); }
 tbody tr:last-child td { border-bottom: 0; }
 td.n, th.n { text-align: right; }
 tr.selected td { background: color-mix(in srgb, var(--base) 9%, transparent); }
@@ -124,10 +124,10 @@ button.seq {
 .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); gap: 1rem; margin-top: 1rem; }
 .box { background: var(--sheet); border: 1px solid var(--rule); border-radius: 6px; padding: 0.85rem 1rem; }
 .box h3 { font-size: 1rem; font-weight: 600; margin: 0 0 0.35rem; }
-.box dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 0.15rem 1rem; font-size: 0.9375rem; }
+.box dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 0.25rem 1rem; font-size: 1rem; }
 .box dt { color: var(--ink-2); }
 .box dd { margin: 0; text-align: right; }
-ol.ranges { list-style: none; margin: 0.5rem 0 0; padding: 0; font-size: 0.875rem; }
+ol.ranges { list-style: none; margin: 0.5rem 0 0; padding: 0; font-size: 0.9375rem; }
 ol.ranges li { padding: 0.35rem 0; border-top: 1px solid var(--rule); }
 pre { background: var(--sheet); border: 1px solid var(--rule); border-radius: 6px; padding: 0.85rem 1rem; overflow-x: auto; margin: 0.75rem 0 1rem; }
 footer { margin-top: 4rem; font-size: 0.8125rem; color: var(--ink-2); }
@@ -176,7 +176,7 @@ footer { margin-top: 4rem; font-size: 0.8125rem; color: var(--ink-2); }
         <thead><tr>
           <th scope="col">Dossier</th><th scope="col">Market</th><th scope="col" class="n">Trade to close</th>
           <th scope="col">Closed at</th><th scope="col">First trade at the level</th><th scope="col">Range on-chain</th>
-          <th scope="col">Position closed</th><th scope="col">Range sent by</th>
+          <th scope="col">Position closed</th>
         </tr></thead>
         <tbody id="closes"></tbody>
       </table>
@@ -381,20 +381,19 @@ function renderCloses() {
   const c = proof.closes ?? { list: [], timed: 0 };
   document.getElementById("closes-sub").textContent = c.list.length === 0
     ? "No position has closed yet. Each close will be listed here with the seconds from the trade to the close."
-    : `${c.list.length} position${c.list.length > 1 ? "s" : ""} closed since this deployment. Timed from the first second `
+    : `${c.list.length} position${c.list.length > 1 ? "s" : ""} closed since this deployment, the last on ${new Date(c.list[0].closedAt * 1000).toLocaleDateString("en-GB", { timeZone: "UTC", day: "numeric", month: "long" })}. Timed from the first second `
       + "Binance traded at the level (its one-second candles, the second the fast watch keeps) to the Base Sepolia "
       + "block that closed the position" + (c.timed ? `: median ${c.median} s, slowest ${c.max} s over ${c.timed}.` : ".");
-  const day = (t) => new Date(t * 1000).toLocaleDateString("en-GB", { timeZone: "UTC", day: "numeric", month: "short" });
   const rows = c.list.map((x) => el("tr", {},
     el("td", {}, el("button", { class: "seq", type: "button", onclick: () => select(x.seq) }, String(x.seq))),
     el("td", {}, `${x.action} ${x.symbol}`),
-    el("td", { class: "n" }, x.tradeToCloseS === null ? "" : el("strong", { class: "num" }, x.tradeToCloseS + " s")),
+    el("td", { class: "n" }, x.tradeToCloseS === null ? "" : el("strong", { class: "num" }, x.tradeToCloseS + " s"),
+      el("div", { class: "small muted" }, x.by)),
     el("td", {}, `${x.reason} ${price(x.level)}`),
-    el("td", {}, x.touchAt === null ? el("span", { class: "muted" }, "not kept") : `${day(x.touchAt)}, ${utc(x.touchAt)}`),
-    el("td", {}, x.rangeTx ? [utc(x.rangeAt), " ", txLink("base", x.rangeTx)] : ""),
-    el("td", {}, utc(x.closedAt), " ", txLink("base", x.closeTx)),
-    el("td", {}, x.by)));
-  document.getElementById("closes").replaceChildren(...(rows.length ? rows : [el("tr", {}, el("td", { colspan: "8", class: "muted" }, "No close yet."))]));
+    el("td", {}, x.touchAt === null ? el("span", { class: "muted" }, "not kept") : utc(x.touchAt)),
+    el("td", {}, x.rangeTx ? [utc(x.rangeAt), el("div", { class: "small" }, txLink("base", x.rangeTx))] : ""),
+    el("td", {}, utc(x.closedAt), el("div", { class: "small" }, txLink("base", x.closeTx)))));
+  document.getElementById("closes").replaceChildren(...(rows.length ? rows : [el("tr", {}, el("td", { colspan: "7", class: "muted" }, "No close yet."))]));
 }
 
 function renderRanges() {

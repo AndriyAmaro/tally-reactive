@@ -82,6 +82,26 @@ section { margin-top: 3.5rem; }
 @keyframes step-in { from { opacity: 0; transform: translateY(6px); } }
 @media (prefers-reduced-motion: reduce) { .step-in { animation: none; } }
 
+/* The agent's case */
+.case { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-top: 1rem; }
+.side h3 { font-size: 1rem; font-weight: 600; margin: 0 0 0.15rem; }
+.side .meta { font-size: 0.8125rem; color: var(--ink-2); margin-bottom: 0.5rem; }
+.side ul { margin: 0; padding-left: 1.1rem; font-size: 0.9375rem; }
+.side li { margin-bottom: 0.35rem; }
+.side.bull h3 { color: var(--target); }
+.side.bear h3 { color: var(--stop); }
+.rulings { margin-top: 1rem; display: grid; gap: 0.75rem; }
+.rulings p { margin: 0; }
+.verify { margin-top: 1.25rem; }
+.verify button {
+  font: inherit; font-weight: 500; color: var(--sheet); background: var(--ink); border: 0; border-radius: 4px;
+  padding: 0.5rem 0.9rem; cursor: pointer;
+}
+.verify output { display: block; margin-top: 0.75rem; font-size: 0.9375rem; overflow-wrap: anywhere; }
+.match { color: var(--target); font-weight: 600; }
+.nomatch { color: var(--stop); font-weight: 600; }
+@media (max-width: 44rem) { .case { grid-template-columns: 1fr; } }
+
 /* Tables */
 .table-wrap { overflow-x: auto; border: 1px solid var(--rule); border-radius: 6px; background: var(--sheet); margin-top: 1rem; }
 table { border-collapse: collapse; width: 100%; font-size: 0.9375rem; }
@@ -137,6 +157,11 @@ footer { margin-top: 4rem; font-size: 0.8125rem; color: var(--ink-2); }
     <div class="lanes" id="lanes" role="list"></div>
   </section>
 
+  <section aria-labelledby="ai-title">
+    <h2 id="ai-title">Why the agent decided</h2>
+    <div id="ai"><p class="muted">Loading the dossier…</p></div>
+  </section>
+
   <section aria-labelledby="verdicts-title">
     <h2 id="verdicts-title">Every verdict since this deployment</h2>
     <p class="muted">Select a dossier to see its loop. "Opened after" is counted in Base Sepolia blocks, 0.2 s each, from the block that sealed the verdict to the block that opened the position.</p>
@@ -181,6 +206,7 @@ footer { margin-top: 4rem; font-size: 0.8125rem; color: var(--ink-2); }
 </main>
 <script>
 "use strict";
+/*CANONICAL*/
 const EXPLORER = { base: "https://sepolia.basescan.org/", lasna: "https://lasna.reactscan.net/" };
 const CHAIN = { base: "Base Sepolia", lasna: "Reactive Lasna" };
 const STALE_S = 300;
@@ -260,6 +286,55 @@ function renderLoop() {
   }
 }
 
+function renderAi() {
+  const node = document.getElementById("ai");
+  const v = proof.verdicts.find((x) => x.seq === selected);
+  const ai = v?.ai;
+  if (!v) { node.replaceChildren(el("p", { class: "muted" }, "No verdict yet.")); return; }
+  if (!ai) { node.replaceChildren(el("p", { class: "muted" }, `The Worker is reading dossier ${v.seq} from the public ledger. It appears here within a few minutes.`)); return; }
+  const side = (cls, title, s) => el("div", { class: `box side ${cls}` },
+    el("h3", {}, title), el("div", { class: "meta" }, s.model),
+    s.claims.length ? el("ul", {}, s.claims.map((c) => el("li", {}, c))) : el("p", { class: "small muted" }, "No claim survived the evidence check."));
+  const judge = ai.judge && el("p", {},
+    `The judge (${ai.judge.model}) leaned ${ai.judge.lean} with ${ai.judge.conviction} conviction: "${ai.judge.reason}"`,
+    ai.judge.accepted ? "" : ` The rules voided this ruling (${ai.judge.rejectedBecause}), so it carried no weight.`);
+  node.replaceChildren(
+    el("p", {}, `${ai.calls} model calls by ${ai.models.length} models built dossier ${ai.seq}, for $${ai.costUsd.toFixed(4)} in total. Analysts argue each side from the evidence, a checker tests every claim, a judge rules, and a rules engine turns the weights into the verdict.`),
+    el("div", { class: "case" }, side("bull", "The case for up", ai.bull), side("bear", "The case for down", ai.bear)),
+    el("div", { class: "rulings" },
+      el("p", {}, `The checker (${ai.checker.model}) found ${ai.checker.supported} of ${ai.checker.total} claims supported by the evidence.`),
+      judge,
+      el("p", {}, el("b", {}, `Verdict: ${ai.action}. `), `Rules ${ai.rulesVersion}: bull ${ai.bullScore} against bear ${ai.bearScore}, an edge of ${ai.edge} against a threshold of ${ai.threshold}.`),
+      el("p", { class: "small muted" }, `Models: ${ai.models.join(", ")}.`)),
+    el("div", { class: "verify box" },
+      el("h3", {}, "Check that this is the dossier sealed on-chain"),
+      el("p", { class: "small muted", style: "margin:0 0 0.75rem" }, "The verdict's transaction on Base Sepolia carries the SHA-256 of the dossier. Your browser can download the dossier and hash it again, with the ledger's canonical JSON."),
+      el("button", { type: "button", onclick: () => verifyDossier(v) }, "Recompute the hash"),
+      " ", el("a", { href: `/api/dossier/${v.seq}`, class: "small" }, "Dossier JSON"),
+      el("output", { id: "verify-out", "aria-live": "polite" })));
+}
+
+async function verifyDossier(v) {
+  const out = document.getElementById("verify-out");
+  out.replaceChildren("Downloading and hashing…");
+  try {
+    const res = await fetch(`/api/dossier/${v.seq}`, { cache: "no-store" });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const { hash, ...body } = await res.json();
+    const sum = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(canonical(body))));
+    const digest = "0x" + [...sum].map((b) => b.toString(16).padStart(2, "0")).join("");
+    const onchain = v.dossierHash;
+    out.replaceChildren(
+      el("div", {}, "Recomputed here: ", el("span", { class: "hash" }, digest)),
+      el("div", {}, "Sealed on-chain: ", el("span", { class: "hash" }, onchain)),
+      digest === onchain
+        ? el("div", { class: "match" }, "They match: this is the document the agent sealed, unchanged.")
+        : el("div", { class: "nomatch" }, "They differ: this document is not the one sealed on-chain."));
+  } catch (err) {
+    out.replaceChildren(el("span", { class: "nomatch" }, `Could not check the dossier (${err.message}).`));
+  }
+}
+
 function renderVerdicts() {
   const rows = proof.verdicts.map((v) => el("tr", { class: v.seq === selected ? "selected" : null },
     el("td", {}, el("button", { class: "seq", type: "button", "aria-pressed": String(v.seq === selected), onclick: () => select(v.seq) }, String(v.seq))),
@@ -319,7 +394,7 @@ function renderFresh() {
 
 function select(seq) {
   selected = seq;
-  renderLoop(); renderVerdicts();
+  renderLoop(); renderAi(); renderVerdicts();
   document.getElementById("loop-title").scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
 }
 
@@ -332,7 +407,8 @@ async function load() {
     proof = body;
     if (selected === null || !proof.verdicts.some((v) => v.seq === selected)) selected = proof.verdicts.find((v) => v.status !== "sealed" && !v.status.startsWith("skipped"))?.seq ?? proof.verdicts[0]?.seq ?? null;
     renderFresh(); renderVerdicts(); renderRanges(); renderMoney(); renderContracts();
-    if (first) renderLoop();
+    if (first) { renderLoop(); renderAi(); }
+    else if (!document.getElementById("verify-out")?.childNodes.length) renderAi(); // keep a shown hash check
   } catch (err) {
     document.getElementById("fresh").replaceChildren(el("span", { class: "stale" }, `Could not read the snapshot (${err.message}). Retrying in 30 s.`));
   }

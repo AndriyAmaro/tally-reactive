@@ -11,8 +11,12 @@ import { createPublicClient, createWalletClient, defineChain, http, parseAbi, pa
 import { privateKeyToAccount } from "viem/accounts";
 import { baseSepolia } from "viem/chains";
 import { BINANCE_KLINES, CANDLE_SOURCES, MINUTE, OPEN, SYMBOLS, dossiersFromTail, planRange, publishArgs, symbol32, topUp } from "./bridge.js";
+import { aiSummary, canonical, dossierDigest } from "./dossier.js";
 import { buildProof, decodeRow } from "./journal.js";
 import PAGE from "./page.html";
+
+// the page recomputes dossier hashes in the browser with the very function the tests check
+const PAGE_HTML = PAGE.replace("/*CANONICAL*/", canonical.toString());
 
 const USER_AGENT = "tally-reactive-bridge/1.0";
 
@@ -51,6 +55,11 @@ export class Journal extends DurableObject {
   }
   rows() {
     return this.sql.exec("SELECT json FROM rows").toArray().map((r) => JSON.parse(r.json));
+  }
+  /** Every stored value whose key starts with `prefix`, as { key: value }. */
+  withPrefix(prefix) {
+    const rows = this.sql.exec("SELECT k, v FROM kv WHERE substr(k, 1, ?) = ?", prefix.length, prefix).toArray();
+    return Object.fromEntries(rows.map((r) => [r.k, r.v]));
   }
 }
 
@@ -265,12 +274,40 @@ async function index(env, c, journal) {
   }
 }
 
+/** One dossier from the public ledger: the head file when it is the newest, else the tail of the ledger. */
+async function dossierFor(env, seq) {
+  const head = await (await getJson(`${env.LEDGER_BASE}head.json`)).json();
+  if (head.seq < seq) return null;
+  if (head.seq === seq) return (await getJson(`${env.LEDGER_BASE}head-dossier.json`)).json();
+  const tail = await (await getJson(`${env.LEDGER_BASE}ledger.jsonl`, { headers: { Range: "bytes=-2000000" } })).text();
+  return dossiersFromTail(tail, seq).find((d) => d.seq === seq) ?? null;
+}
+
+/**
+ * Keeps the dossier of one more sealed verdict (at most one per run: a dossier is ~100 kB), with its AI summary and
+ * whether its recomputed hash matches both the ledger and the hash sealed on-chain. Returns the AI summaries by key.
+ */
+async function keepDossier(env, journal, verdicts) {
+  const have = await journal.withPrefix("ai:");
+  const next = verdicts.find((v) => v.dossierHash && !have[`ai:${v.seq}`]);
+  if (!next) return have;
+  const dossier = await dossierFor(env, next.seq);
+  if (!dossier) return have;
+  const digest = await dossierDigest(dossier);
+  const ai = JSON.stringify({ ...aiSummary(dossier), verified: digest === dossier.hash && `0x${digest}` === next.dossierHash });
+  await journal.put(`dossier:${next.seq}`, JSON.stringify(dossier));
+  await journal.put(`ai:${next.seq}`, ai);
+  return { ...have, [`ai:${next.seq}`]: ai };
+}
+
 /** Indexes, then stores what the proof page shows, so a page view reads one stored value and never an RPC. */
 async function record(env) {
   const c = clients(env);
   const journal = journalOf(env);
   await index(env, c, journal);
   const proof = buildProof(await journal.rows());
+  const ai = await keepDossier(env, journal, proof.verdicts);
+  for (const v of proof.verdicts) v.ai = ai[`ai:${v.seq}`] ? JSON.parse(ai[`ai:${v.seq}`]) : null;
   const snapshot = { at: Math.floor(Date.now() / 1000), status: await status(env, c), ...proof };
   await journal.put("snapshot", JSON.stringify(snapshot));
 }
@@ -290,12 +327,18 @@ export default {
   async fetch(request, env) {
     if (request.method !== "GET" && request.method !== "HEAD") return new Response("GET only", { status: 405 });
     const { pathname } = new URL(request.url);
-    if (pathname === "/") return new Response(PAGE, { headers: PAGE_HEADERS });
+    if (pathname === "/") return new Response(PAGE_HTML, { headers: PAGE_HEADERS });
+    const json = { "content-type": "application/json", "access-control-allow-origin": "*", "cache-control": "no-cache" };
     if (pathname === "/api/proof") {
       const snapshot = await journalOf(env).get("snapshot");
-      const json = { "content-type": "application/json", "access-control-allow-origin": "*", "cache-control": "no-cache" };
       if (!snapshot) return new Response(JSON.stringify({ error: "no snapshot yet: the Worker writes one every 2 minutes" }), { status: 503, headers: json });
       return new Response(snapshot, { headers: json });
+    }
+    const dossier = pathname.match(/^\/api\/dossier\/(\d{1,9})$/);
+    if (dossier) {
+      const body = await journalOf(env).get(`dossier:${Number(dossier[1])}`);
+      if (!body) return new Response(JSON.stringify({ error: "this dossier is not in the journal yet" }), { status: 404, headers: json });
+      return new Response(body, { headers: json });
     }
     return new Response("not found", { status: 404 });
   },

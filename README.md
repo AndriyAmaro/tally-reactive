@@ -7,6 +7,7 @@
 [![Track: Every Second Counts](https://img.shields.io/badge/track-Every%20Second%20Counts-2457d6)](#the-5-second-close)
 [![Reactive Omni: Lasna](https://img.shields.io/badge/Reactive%20Omni-Lasna-7b4dc4)](https://lasna.reactscan.net/address/0xD0520576dC13cF7c913563e18A84B521AE07251c)
 [![Destination: Base Sepolia](https://img.shields.io/badge/destination-Base%20Sepolia%20(200%20ms%20blocks)-0052ff)](https://sepolia.basescan.org/address/0x76541B1516d8EF923bcab4A7A19626b498eE8cc9)
+[![CI](https://github.com/AndriyAmaro/tally-reactive/actions/workflows/ci.yml/badge.svg)](https://github.com/AndriyAmaro/tally-reactive/actions/workflows/ci.yml)
 [![Foundry tests: 45 passing](https://img.shields.io/badge/Foundry%20tests-45%20passing-23784a)](#tested-like-it-matters)
 [![Mutants: 133 of 133 killed](https://img.shields.io/badge/mutants-133%2F133%20killed-23784a)](#tested-like-it-matters)
 [![License: MIT](https://img.shields.io/badge/license-MIT-555)](LICENSE)

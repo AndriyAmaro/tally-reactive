@@ -15,6 +15,7 @@ import statistics
 import subprocess
 import sys
 import time
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -29,10 +30,17 @@ KEY_FILE = Path.home() / ".config/tally-reactive/deployer.json"
 CAST = str(Path.home() / ".foundry/bin/cast")
 
 
-def rpc(net: str, method: str, params: list):
+def rpc(net: str, method: str, params: list, tries: int = 4):
     req = urllib.request.Request(RPC[net], headers={"Content-Type": "application/json", "User-Agent": "tally-reactive-bench/0.1"},
                                  data=json.dumps({"jsonrpc": "2.0", "method": method, "params": params, "id": 1}).encode())
-    body = json.load(urllib.request.urlopen(req, timeout=20))
+    for attempt in range(tries):
+        try:
+            body = json.load(urllib.request.urlopen(req, timeout=20))
+            break
+        except (urllib.error.URLError, TimeoutError):  # a dropped DNS lookup or a slow RPC must not end a long run
+            if attempt == tries - 1:
+                raise
+            time.sleep(2 ** attempt)
     if "error" in body:
         raise RuntimeError(f"{net} {method}: {body['error']}")
     return body["result"]
@@ -93,14 +101,18 @@ def main() -> None:
     ap.add_argument("--net", default="base_sepolia", choices=[k for k in RPC if k != "lasna"])
     ap.add_argument("--pings", type=int, default=10)
     ap.add_argument("--gap", type=float, default=5.0, help="seconds between pings")
+    ap.add_argument("--summary", action="store_true", help="only recompute the summary from bench/<net>.jsonl")
     args = ap.parse_args()
+    if args.summary:
+        summarize(args.net)
+        return
 
     dep = json.loads((ROOT / f"deployments/probe-{args.net}.json").read_text())
     bt = block_time(args.net)
     print(f"{args.net}: measured block time {bt:.3f} s; {args.pings} pings")
     out_dir = ROOT / "bench"
     out_dir.mkdir(exist_ok=True)
-    key, rows = private_key(), []
+    key = private_key()
     with (out_dir / f"{args.net}.jsonl").open("a") as fh:
         for _ in range(args.pings):
             lasna_start = int(rpc("lasna", "eth_blockNumber", []), 16)
@@ -115,16 +127,23 @@ def main() -> None:
             row["wall_s"] = round(seen, 2)
             fh.write(json.dumps(row) + "\n")
             fh.flush()
-            rows.append(row)
             print(f"ping {row['id']:>3}: {row['blocks']} blocks = {row['loop_s']:.2f} s (wall {row['wall_s']} s)"
                   f"  reactive {row['reactive_tx'] or '?'}")
             time.sleep(args.gap)
+    summarize(args.net)
+
+
+def summarize(net: str) -> dict:
+    """Summary over every loop ever recorded for this net, so an interrupted run still counts what it measured."""
+    rows = [json.loads(line) for line in (ROOT / f"bench/{net}.jsonl").read_text().splitlines() if line.strip()]
     loops = [r["loop_s"] for r in rows]
-    summary = {"net": args.net, "pings": len(rows), "block_time_s": round(bt, 4),
+    summary = {"net": net, "pings": len(rows), "block_time_s": rows[-1]["block_time_s"],
                "p50_s": percentile(loops, 50), "p95_s": percentile(loops, 95), "max_s": max(loops),
-               "mean_s": round(statistics.mean(loops), 3), "reactive_tx_found": sum(1 for r in rows if r["reactive_tx"])}
-    (out_dir / f"{args.net}-summary.json").write_text(json.dumps(summary, indent=1) + "\n")
+               "mean_s": round(statistics.mean(loops), 3), "reactive_tx_found": sum(1 for r in rows if r["reactive_tx"]),
+               "first_at": rows[0]["at"], "last_at": rows[-1]["at"]}
+    (ROOT / f"bench/{net}-summary.json").write_text(json.dumps(summary, indent=1) + "\n")
     print(json.dumps(summary))
+    return summary
 
 
 if __name__ == "__main__":

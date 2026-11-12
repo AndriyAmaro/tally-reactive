@@ -1,10 +1,12 @@
 {
  "net": "base_sepolia",
- "pings": 3,
+ "pings": 16,
  "block_time_s": 0.2,
- "p50_s": 1.0,
- "p95_s": 2.0,
- "max_s": 2.0,
- "mean_s": 1.333,
- "reactive_tx_found": 3
+ "p50_s": 1.6,
+ "p95_s": 2.2,
+ "max_s": 2.2,
+ "mean_s": 1.562,
+ "reactive_tx_found": 16,
+ "first_at": "2026-11-11T21:35:37Z",
+ "last_at": "2026-11-11T22:16:34Z"
 }

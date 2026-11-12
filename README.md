@@ -62,6 +62,9 @@ Dossier 842 of the ledger: SHORT SOLUSDT, entry 83.68, stop 85.005357, target 81
 | Lasna | 8132037 | reactive contract confirms the open; price coverage starts | [`0xfcad8515…`](https://lasna.reactscan.net/tx/0xfcad8515293702cf86866f3e6b7c57219b30cd4aace807faa2eda57c5095cd29) |
 
 The position stays open until a Binance range touches one of its levels; the close will appear in the same trace.
+The first v2 range came four hours after the open, as a heartbeat: Binance one-minute candles from 02:56 to 06:57 UTC,
+low 82.50, high 83.55, close 82.59 ([`0x2715b615…`](https://sepolia.basescan.org/tx/0x2715b6151f66841d094b0372fc8a40c1b47244f2628f93f25a42c990dbffc8d7)).
+No level was touched, so the reactive contract only moved 842's coverage to 06:57.
 842 was sealed at 00:51 UTC on 2026-11-12, two hours before this deployment; Binance's one-minute candles show no touch of
 either level between the sealing and the open (low 82.94, high 83.92), so opening it late changes nothing.
 
@@ -117,8 +120,9 @@ farther away, the minute cron sends it within a minute or two of the touch.
 **Cost of one position:** four reactive transactions (verdict, open confirmed, range at a level, close confirmed)
 and two callbacks (open, close), asserted by a test. Measured on Lasna: about 0.0122 lREACT per reactive
 transaction (about 122k gas at 100 gwei). Between touches, a symbol with open positions costs one range every 4
-hours, so the cost follows the positions and the market, not the clock. The v1 price rule cost about 2.3 lREACT a
-day.
+hours, so the cost follows the positions and the market, not the clock: that first heartbeat range cost the
+reactive contract 0.0126 lREACT, so a quiet symbol costs about 0.076 lREACT a day. The v1 price rule cost about 2.3
+lREACT a day.
 
 ## Same result as the ledger
 

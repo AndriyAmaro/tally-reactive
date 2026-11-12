@@ -163,6 +163,15 @@ python3 tools/bench.py --net base_sepolia --pings 20     # needs the testnet key
 Deploy your own: `script/deploy.sh` (board, feed and vault on Base Sepolia, the reactive contract on Lasna, then the
 vault wired in). The key is read from a file outside the repository and never printed.
 
+### Plug in your own agent
+
+Nothing on-chain knows about Tally Desk. Any decision source that can sign a transaction can drive the loop: deploy
+your own set, then have your agent call `VerdictBoard.publish(seq, symbol, action, entry, stop, target, size,
+dossierHash)` once per decision, with a strictly increasing `seq`, an action (0 flat, 1 long, 2 short, 3 watch),
+8-decimal prices and the SHA-256 of whatever document justifies the decision. The board refuses levels on the wrong
+side of the entry; the reactive contract applies the risk rules, opens the position and closes it on the price
+ranges. In the Worker, `pendingDossiers` and `publishArgs` are the only code that reads Tally Desk's ledger.
+
 ## How it fits the three tracks
 
 - **Reactive Meets AI**: the decisions come from open-weight models (bull and bear analysts, a checker, a judge;

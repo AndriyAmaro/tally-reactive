@@ -114,7 +114,7 @@ missed it.
   when a newer position needs its own start, or every 4 hours while a position is open. Gaps and fallbacks are
   visible on-chain, so the bridge can be lazy but it cannot be selective without leaving a trace.
 - **Fast watch.** When the last minute traded within 0.50% of a stop or a target, the Worker arms a watch that
-  reads one-second candles every 2 seconds and sends the range at the first touched second, instead of waiting for
+  reads one-second candles every second and sends the range at the first touched second, instead of waiting for
   the minute to close. The range still covers every second since the coverage (whole minutes from 1m candles, the
   edges from 1s candles), so the contract's rules do not change. The second Binance traded at the level is kept,
   and the page shows the time from that trade to the close.
@@ -157,7 +157,7 @@ records the three transaction hashes of every loop in [`bench/`](bench/):
 
 On Base Sepolia, with 200 ms blocks, the full loop through Reactive Omni lands in 5 to 11 blocks. Once a range that
 touches a level reaches the chain, the close follows in about two seconds, with no keeper bot. Near a level, the fast
-watch sends that range a few seconds after Binance trades at it (one-second candles, checked every 2 seconds): on
+watch sends that range a few seconds after Binance trades at it (one-second candles, checked every second): on
 the first two live touches, 3 and 6 seconds, and **5 and 8 seconds from the trade to the closed position**. Farther
 away, the minute cron sends it within a minute or two of the touch.
 

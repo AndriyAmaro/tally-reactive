@@ -17,7 +17,7 @@ import {
   publishArgs, rangeOf, symbol32, topUp, windowPieces,
 } from "./bridge.js";
 import { aiSummary, canonical, dossierDigest } from "./dossier.js";
-import { buildProof, decodeRow } from "./journal.js";
+import { buildProof, closesOf, decodeRow } from "./journal.js";
 import PAGE from "./page.html";
 
 // the page recomputes dossier hashes in the browser with the very function the tests check
@@ -441,6 +441,7 @@ async function record(env) {
   for (const v of proof.verdicts) v.ai = ai[`ai:${v.seq}`] ? JSON.parse(ai[`ai:${v.seq}`]) : null;
   const fast = await journal.withPrefix("fast:"); // when Binance touched the level, for ranges the fast watch sent
   for (const r of Object.values(proof.ranges).flat()) if (fast[`fast:${r.tx}`]) r.fast = JSON.parse(fast[`fast:${r.tx}`]);
+  proof.closes = closesOf(proof.verdicts);
   const kv = { ...(await journal.withPrefix("runs:")), ...(await journal.withPrefix("funding:")), ...fast };
   const snapshot = { at: Math.floor(Date.now() / 1000), status: await status(env, c), autonomy: autonomy(env, rows, kv), ...proof };
   await journal.put("snapshot", JSON.stringify(snapshot));

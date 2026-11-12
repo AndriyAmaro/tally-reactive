@@ -99,4 +99,27 @@ export function buildProof(rows) {
   return { verdicts, ranges };
 }
 
+/**
+ * Every closed position, timed from the first second Binance traded at the level to the block that closed it. The
+ * second is known when the fast watch sent the range (it keeps it); a range from the minute cron has none, so its
+ * close is listed without that time.
+ */
+export function closesOf(verdicts) {
+  const list = verdicts.flatMap((v) => {
+    const closed = v.steps.find((s) => s.name === "PositionClosed");
+    if (!closed) return [];
+    const range = v.steps.find((s) => s.name === "PriceRange");
+    const touchAt = range?.fast?.touchAt ?? null;
+    return [{
+      seq: v.seq, symbol: v.symbol, action: v.action, reason: closed.reason, level: closed.exit, pnl: closed.pnl,
+      touchAt, rangeAt: range?.time ?? null, closedAt: closed.time, rangeTx: range?.tx ?? null, closeTx: closed.tx,
+      tradeToCloseS: touchAt === null ? null : closed.time - touchAt, by: touchAt === null ? "minute cron" : "fast watch",
+    }];
+  });
+  const timed = list.map((c) => c.tradeToCloseS).filter((s) => s !== null).sort((a, b) => a - b);
+  const mid = timed.length >> 1;
+  const median = timed.length === 0 ? null : timed.length % 2 ? timed[mid] : (timed[mid - 1] + timed[mid]) / 2;
+  return { list, timed: timed.length, median, max: timed.at(-1) ?? null };
+}
+
 const round = (s) => Math.round(s * 100) / 100;

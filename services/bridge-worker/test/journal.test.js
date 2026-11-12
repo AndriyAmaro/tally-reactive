@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { buildProof, decodeRow } from "../src/journal.js";
+import { buildProof, closesOf, decodeRow } from "../src/journal.js";
 
 // The four live v2 events of dossier 842 on 2026-11-12, as eth_getLogs returned them.
 const fixture = JSON.parse(readFileSync(new URL("./fixtures/journal-842.json", import.meta.url)));
@@ -46,4 +46,14 @@ test("buildProof closes a position, names skipped verdicts and lists ranges newe
   assert.deepEqual(verdicts[1].steps.slice(-3).map((s) => s.what ?? s.name), ["PriceRange", "close at target", "PositionClosed"]);
   assert.equal(verdicts[1].steps.at(-3).low, 80.9, "the range that touched the target");
   assert.deepEqual(ranges.SOLUSDT.map((r) => r.toTime), [1794469980, 1794466560]);
+});
+
+test("closesOf times 842 and 843 from the first Binance second at the target to the closing block", () => {
+  const verdicts = JSON.parse(readFileSync(new URL("./fixtures/closes-842-843.json", import.meta.url)));
+  const closes = closesOf(verdicts);
+  assert.deepEqual(closes.list.map((c) => [c.seq, c.reason, c.by, c.tradeToCloseS]), [[843, "target", "fast watch", 5], [842, "target", "fast watch", 8]]);
+  assert.deepEqual([closes.timed, closes.median, closes.max], [2, 6.5, 8]);
+  const cron = verdicts.map((v) => ({ ...v, steps: v.steps.map((s) => (s.fast ? { ...s, fast: undefined } : s)) }));
+  assert.deepEqual(closesOf(cron).list.map((c) => [c.by, c.tradeToCloseS]), [["minute cron", null], ["minute cron", null]]);
+  assert.equal(closesOf(cron).median, null);
 });

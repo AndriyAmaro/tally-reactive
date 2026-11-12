@@ -168,6 +168,21 @@ footer { margin-top: 4rem; font-size: 0.8125rem; color: var(--ink-2); }
     <div class="lanes" id="lanes" role="list"></div>
   </section>
 
+  <section aria-labelledby="closes-title">
+    <h2 id="closes-title">From the trade to the close</h2>
+    <p class="muted" id="closes-sub"></p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr>
+          <th scope="col">Dossier</th><th scope="col">Market</th><th scope="col">Closed at</th><th scope="col" class="n">Level</th>
+          <th scope="col">First trade at the level</th><th scope="col">Range on-chain</th><th scope="col">Position closed</th>
+          <th scope="col" class="n">Trade to close</th><th scope="col">Range sent by</th>
+        </tr></thead>
+        <tbody id="closes"></tbody>
+      </table>
+    </div>
+  </section>
+
   <section aria-labelledby="ai-title">
     <h2 id="ai-title">Why the agent decided</h2>
     <div id="ai"><p class="muted">Loading the dossier…</p></div>
@@ -190,7 +205,7 @@ footer { margin-top: 4rem; font-size: 0.8125rem; color: var(--ink-2); }
 
   <section aria-labelledby="ranges-title">
     <h2 id="ranges-title">Price ranges</h2>
-    <p class="muted">A range carries the low, the high and the close of every minute in its window, so no touch can slip between two reports. The Worker sends one when the price touches a level, when a newer position needs its own start, or every 4 hours while a position is open. Within 0.50% of a level, a fast watch checks one-second candles every 2 seconds and sends the range as soon as the level trades.</p>
+    <p class="muted">A range carries the low, the high and the close of every minute in its window, so no touch can slip between two reports. The Worker sends one when the price touches a level, when a newer position needs its own start, or every 4 hours while a position is open. Within 0.50% of a level, a fast watch checks one-second candles every second and sends the range as soon as the level trades.</p>
     <div class="grid" id="ranges"></div>
   </section>
 
@@ -362,6 +377,26 @@ function renderVerdicts() {
   document.getElementById("verdicts").replaceChildren(...(rows.length ? rows : [el("tr", {}, el("td", { colspan: "9", class: "muted" }, "No verdict yet."))]));
 }
 
+function renderCloses() {
+  const c = proof.closes ?? { list: [], timed: 0 };
+  document.getElementById("closes-sub").textContent = c.list.length === 0
+    ? "No position has closed yet. Each close will be listed here with the seconds from the trade to the close."
+    : `${c.list.length} position${c.list.length > 1 ? "s" : ""} closed since this deployment. Timed from the first second `
+      + "Binance traded at the level (its one-second candles, the second the fast watch keeps) to the Base Sepolia "
+      + "block that closed the position" + (c.timed ? `: median ${c.median} s, slowest ${c.max} s over ${c.timed}.` : ".");
+  const day = (t) => new Date(t * 1000).toLocaleDateString("en-GB", { timeZone: "UTC", day: "numeric", month: "short" });
+  const rows = c.list.map((x) => el("tr", {},
+    el("td", {}, el("button", { class: "seq", type: "button", onclick: () => select(x.seq) }, String(x.seq))),
+    el("td", {}, `${x.action} ${x.symbol}`), el("td", {}, x.reason),
+    el("td", { class: "n" }, price(x.level)),
+    el("td", {}, x.touchAt === null ? el("span", { class: "muted" }, "not kept") : `${day(x.touchAt)}, ${utc(x.touchAt)}`),
+    el("td", {}, x.rangeTx ? [utc(x.rangeAt), " ", txLink("base", x.rangeTx)] : ""),
+    el("td", {}, utc(x.closedAt), " ", txLink("base", x.closeTx)),
+    el("td", { class: "n" }, x.tradeToCloseS === null ? "" : el("strong", { class: "num" }, x.tradeToCloseS + " s")),
+    el("td", {}, x.by)));
+  document.getElementById("closes").replaceChildren(...(rows.length ? rows : [el("tr", {}, el("td", { colspan: "9", class: "muted" }, "No close yet."))]));
+}
+
 function renderRanges() {
   const boxes = Object.entries(proof.status.symbols).map(([symbol, s]) => {
     const list = proof.ranges[symbol] ?? [];
@@ -442,7 +477,7 @@ async function load() {
     const first = proof === null;
     proof = body;
     if (selected === null || !proof.verdicts.some((v) => v.seq === selected)) selected = proof.verdicts.find((v) => v.status !== "sealed" && !v.status.startsWith("skipped"))?.seq ?? proof.verdicts[0]?.seq ?? null;
-    renderFresh(); renderAlone(); renderVerdicts(); renderRanges(); renderMoney(); renderContracts();
+    renderFresh(); renderAlone(); renderCloses(); renderVerdicts(); renderRanges(); renderMoney(); renderContracts();
     if (first) { renderLoop(); renderAi(); }
     else if (!document.getElementById("verify-out")?.childNodes.length) renderAi(); // keep a shown hash check
   } catch (err) {

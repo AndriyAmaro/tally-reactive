@@ -336,4 +336,123 @@ contract TallyLoopTest is LoopSim {
         vm.expectRevert(PriceFeed.NotReporter.selector);
         feed.report(ETH, 1, 1, 1, T0 + 120, T0 + 180, BINANCE);
     }
+
+    // ---------------------------------------------------------------- found by mutation testing (tools/mutate.py)
+
+    function test_the_decided_event_names_the_level_that_closed_the_position() public {
+        _short841();
+        _range(ETH, 207000000000, 211000000000);
+        assertTrue(_decided(841, ETH, reactive.CLOSE_AT_STOP()));
+        assertFalse(_decided(841, ETH, reactive.CLOSE_AT_TARGET()));
+    }
+
+    function test_the_close_reports_the_end_of_the_range_that_touched_the_level() public {
+        _short841(); // a short's target is touched by the low
+        _range(ETH, 203600000000, 206000000000);
+        assertEq(_lastTriggerPrice(), 203600000000);
+        _long(842, BTC); // a long's target is touched by the high
+        _settle();
+        _range(BTC, 101e8, 111e8);
+        assertEq(_lastTriggerPrice(), 111e8);
+    }
+
+    /// @dev The trigger price of the last PositionClosed (data: reason, exit, triggerPrice, pnl, triggerBlock, block).
+    function _lastTriggerPrice() internal view returns (uint256 triggerPrice) {
+        bytes32 topic = keccak256("PositionClosed(uint256,bytes32,uint8,uint256,uint256,int256,uint256,uint256)");
+        for (uint256 i = seen.length; i > 0; --i) {
+            if (seen[i - 1].emitter == address(vault) && seen[i - 1].topics[0] == topic) {
+                (,, triggerPrice,,,) = abi.decode(seen[i - 1].data, (uint8, uint256, uint256, int256, uint256, uint256));
+                return triggerPrice;
+            }
+        }
+        revert("no PositionClosed");
+    }
+
+    function test_a_close_callback_delivered_twice_closes_once_and_the_loop_still_finishes() public {
+        _short841();
+        _range(ETH, 203600000000, 206000000000);
+        assertEq(vault.closedCount(), 1);
+        vm.prank(proxy); // the network delivers the same callback again
+        vault.close(address(reactive), 841, Verdicts.TARGET, 203600000000, block.number);
+        _settle(); // the vault's CloseIgnored reaches the reactive contract after the position is gone
+        assertEq(vault.closedCount(), 1, "closed once");
+        assertEq(vault.realizedPnl(), 20000000007, "counted once");
+        assertTrue(_saw(address(vault), [keccak256("CloseIgnored(uint256,bytes32)"), bytes32(uint256(841)), ETH, bytes32(0)]));
+        assertEq(uint8(_state(841)), 0, "and nothing is left open on Lasna");
+    }
+
+    function test_forged_logs_never_reach_the_price_or_vault_handlers() public {
+        IReactive.LogRecord memory log_;
+        log_.chainId = CHAIN;
+        log_.contractAddress = address(feed); // the feed, but not a PriceRange
+        log_.topic0 = uint256(keccak256("Something(uint256)"));
+        log_.data = abi.encode(uint256(1), uint256(2), uint256(3), uint256(4), uint256(5), bytes32("binance"));
+        vm.prank(SYSTEM);
+        vm.expectRevert(TallyReactive.UnexpectedLog.selector);
+        reactive.react(log_);
+        log_.contractAddress = makeAddr("impostor"); // another contract claiming a position closed
+        log_.topic0 = reactive.CLOSED_TOPIC();
+        log_.topic1 = 841;
+        vm.prank(SYSTEM);
+        vm.expectRevert(TallyReactive.UnexpectedLog.selector);
+        reactive.react(log_);
+        log_.contractAddress = address(vault); // the vault, with an event the loop does not know
+        log_.topic0 = uint256(keccak256("Something(uint256)"));
+        vm.prank(SYSTEM);
+        vm.expectRevert(TallyReactive.UnexpectedLog.selector);
+        reactive.react(log_);
+    }
+
+    function test_every_contract_refuses_a_zero_address_at_deployment() public {
+        vm.expectRevert(VerdictBoard.ZeroAddress.selector);
+        new VerdictBoard(address(0));
+        vm.expectRevert(PriceFeed.ZeroAddress.selector);
+        new PriceFeed(address(0));
+        vm.expectRevert(TallyReactive.ZeroAddress.selector);
+        new TallyReactive(CHAIN, address(0), address(feed));
+        vm.expectRevert(TallyReactive.ZeroAddress.selector);
+        new TallyReactive(CHAIN, address(board), address(0));
+        vm.expectRevert(PaperVault.ZeroAddress.selector);
+        new PaperVault(IPayable(payable(proxy)), address(reactive), PriceFeed(address(0)));
+    }
+
+    function test_the_board_refuses_unknown_actions_and_half_right_levels() public {
+        vm.expectRevert(VerdictBoard.BadVerdict.selector);
+        board.publish(1, ETH, 4, 100e8, 95e8, 110e8, 1e8, DOSSIER); // no such action
+        vm.expectRevert(VerdictBoard.BadVerdict.selector);
+        board.publish(1, ETH, Verdicts.SHORT, 100e8, 99e8, 90e8, 1e8, DOSSIER); // target below, but the stop below too
+        vm.expectRevert(VerdictBoard.BadVerdict.selector);
+        board.publish(1, ETH, Verdicts.LONG, 100e8, 101e8, 110e8, 1e8, DOSSIER); // target above, but the stop above too
+    }
+}
+
+/// @notice The candle rule at its edges: a level is touched when the price reaches it exactly, as in the ledger.
+contract VerdictsTest is LoopSim {
+    function test_levels_must_be_strictly_on_either_side_of_the_entry() public pure {
+        assertTrue(Verdicts.levelsOk(Verdicts.LONG, 100, 99, 101));
+        assertFalse(Verdicts.levelsOk(Verdicts.LONG, 100, 100, 101), "long stop at the entry");
+        assertFalse(Verdicts.levelsOk(Verdicts.LONG, 100, 99, 100), "long target at the entry");
+        assertTrue(Verdicts.levelsOk(Verdicts.SHORT, 100, 101, 99));
+        assertFalse(Verdicts.levelsOk(Verdicts.SHORT, 100, 100, 99), "short stop at the entry");
+        assertFalse(Verdicts.levelsOk(Verdicts.SHORT, 100, 101, 100), "short target at the entry");
+        assertFalse(Verdicts.levelsOk(Verdicts.SHORT, 100, 99, 98), "short stop below the entry");
+        assertFalse(Verdicts.levelsOk(Verdicts.FLAT, 100, 99, 101));
+    }
+
+    function test_a_price_exactly_at_a_level_touches_it() public pure {
+        // long: stop 95, target 110; short: stop 110, target 95
+        assertEq(Verdicts.hit(Verdicts.LONG, 95, 100, 95, 110), Verdicts.STOP);
+        assertEq(Verdicts.hit(Verdicts.LONG, 100, 110, 95, 110), Verdicts.TARGET);
+        assertEq(Verdicts.hit(Verdicts.LONG, 96, 109, 95, 110), Verdicts.NO_HIT);
+        assertEq(Verdicts.hit(Verdicts.SHORT, 100, 110, 110, 95), Verdicts.STOP);
+        assertEq(Verdicts.hit(Verdicts.SHORT, 95, 100, 110, 95), Verdicts.TARGET);
+        assertEq(Verdicts.hit(Verdicts.SHORT, 96, 109, 110, 95), Verdicts.NO_HIT);
+    }
+
+    function test_the_trigger_price_is_the_end_of_the_range_that_reached_the_level() public pure {
+        assertEq(Verdicts.touchedBy(Verdicts.LONG, Verdicts.STOP, 94, 101), 94);
+        assertEq(Verdicts.touchedBy(Verdicts.LONG, Verdicts.TARGET, 99, 111), 111);
+        assertEq(Verdicts.touchedBy(Verdicts.SHORT, Verdicts.STOP, 99, 111), 111);
+        assertEq(Verdicts.touchedBy(Verdicts.SHORT, Verdicts.TARGET, 94, 101), 94);
+    }
 }

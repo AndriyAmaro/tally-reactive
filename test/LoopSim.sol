@@ -68,6 +68,7 @@ abstract contract LoopSim is Test {
     struct Seen {
         address emitter;
         bytes32[4] topics;
+        bytes data;
     }
 
     Seen[] internal seen; // every log the loop went through, so a test can ask whether an event happened
@@ -113,6 +114,7 @@ abstract contract LoopSim is Test {
     function _remember(Vm.Log memory l) internal {
         Seen storage s = seen.push();
         s.emitter = l.emitter;
+        s.data = l.data;
         for (uint256 j; j < l.topics.length && j < 4; ++j) s.topics[j] = l.topics[j];
     }
 

@@ -427,6 +427,9 @@ async function record(env) {
   await journal.put("snapshot", JSON.stringify(snapshot));
 }
 
+let lastSnapshot = { at: 0, body: null };
+const dossierCache = new Map();
+
 const PAGE_HEADERS = {
   "content-type": "text/html; charset=utf-8",
   "content-security-policy": "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
@@ -445,13 +448,17 @@ export default {
     if (pathname === "/") return new Response(PAGE_HTML, { headers: PAGE_HEADERS });
     const json = { "content-type": "application/json", "access-control-allow-origin": "*", "cache-control": "no-cache" };
     if (pathname === "/api/proof") {
-      const snapshot = await journalOf(env).get("snapshot");
+      // shortcut: per-isolate cache, so bursts of page views cost one Durable Object read per 20 s per isolate
+      if (Date.now() - lastSnapshot.at > 20_000) lastSnapshot = { at: Date.now(), body: await journalOf(env).get("snapshot") };
+      const snapshot = lastSnapshot.body;
       if (!snapshot) return new Response(JSON.stringify({ error: "no snapshot yet: the Worker writes one every 2 minutes" }), { status: 503, headers: json });
       return new Response(snapshot, { headers: json });
     }
     const dossier = pathname.match(/^\/api\/dossier\/(\d{1,9})$/);
     if (dossier) {
-      const body = await journalOf(env).get(`dossier:${Number(dossier[1])}`);
+      const seq = Number(dossier[1]);
+      const body = dossierCache.get(seq) ?? (await journalOf(env).get(`dossier:${seq}`)); // dossiers never change
+      if (body && dossierCache.size < 50) dossierCache.set(seq, body);
       if (!body) return new Response(JSON.stringify({ error: "this dossier is not in the journal yet" }), { status: 404, headers: json });
       return new Response(body, { headers: json });
     }

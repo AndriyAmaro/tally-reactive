@@ -1,0 +1,345 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tally Reactive Proof</title>
+<meta name="description" content="Live proof of the Tally Desk Reactive Executor: every AI verdict, its on-chain decisions and its paper position, with the transactions on Base Sepolia and Reactive Lasna.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Spline+Sans:wght@400;500;600&family=Spline+Sans+Mono:wght@400&display=swap" rel="stylesheet">
+<style>
+:root {
+  --paper: #eef2ec; --sheet: #f8faf6; --ink: #17212b; --ink-2: #4c5a67; --rule: #cbd5c8;
+  --base: #2457d6; --lasna: #7b4dc4; --stop: #b3402f; --target: #23784a; --warn: #8a5a00; --warn-bg: #fbf0d6;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --paper: #12171d; --sheet: #182029; --ink: #e4eae2; --ink-2: #9aa8b4; --rule: #2b3743;
+    --base: #86a6ff; --lasna: #bb97f2; --stop: #f08a78; --target: #6fcb97; --warn: #f2c66d; --warn-bg: #2e2612;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --paper: #12171d; --sheet: #182029; --ink: #e4eae2; --ink-2: #9aa8b4; --rule: #2b3743;
+  --base: #86a6ff; --lasna: #bb97f2; --stop: #f08a78; --target: #6fcb97; --warn: #f2c66d; --warn-bg: #2e2612;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; background: var(--paper); color: var(--ink);
+  font: 400 1rem/1.55 "Spline Sans", system-ui, sans-serif; font-variant-numeric: tabular-nums;
+}
+main { max-width: 68rem; margin: 0 auto; padding: 2.5rem 1rem 4rem; }
+a { color: inherit; text-decoration-color: var(--rule); text-underline-offset: 0.2em; }
+a:hover { text-decoration-color: currentColor; }
+:focus-visible { outline: 2px solid var(--base); outline-offset: 2px; border-radius: 2px; }
+code, .hash { font-family: "Spline Sans Mono", ui-monospace, monospace; font-size: 0.875em; }
+h1 { font-size: 2.25rem; line-height: 1.1; font-weight: 600; letter-spacing: -0.02em; margin: 0 0 0.75rem; max-width: 20ch; }
+h2 { font-size: 1.25rem; font-weight: 600; margin: 0 0 0.25rem; }
+p { margin: 0 0 1rem; max-width: 66ch; }
+.lede { font-size: 1.125rem; color: var(--ink-2); }
+.muted { color: var(--ink-2); }
+.small { font-size: 0.8125rem; }
+section { margin-top: 3.5rem; }
+.fresh { font-size: 0.9375rem; color: var(--ink-2); }
+.fresh b { color: var(--ink); font-weight: 500; }
+.stale { background: var(--warn-bg); color: var(--warn); padding: 0.5rem 0.75rem; border-radius: 4px; display: inline-block; }
+
+/* The loop: two lanes, one per chain, the steps alternating between them as the loop crosses. */
+.loop-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.25rem 1rem; margin-bottom: 1.25rem; }
+.lanes { display: grid; grid-template-columns: 1fr 5.5rem 1fr; position: relative; }
+.lanes::before, .lanes::after {
+  content: ""; position: absolute; top: 2.25rem; bottom: 0; width: 2px; border-radius: 1px;
+}
+.lanes::before { left: calc(50% - 2.75rem - 1px); background: var(--base); opacity: 0.35; }
+.lanes::after { left: calc(50% + 2.75rem - 1px); background: var(--lasna); opacity: 0.35; }
+.lane-name { font-weight: 600; padding-bottom: 1rem; }
+.lane-name.base { color: var(--base); text-align: right; padding-right: 1rem; }
+.lane-name { grid-row: 1; }
+.lane-name.lasna { color: var(--lasna); grid-column: 3; padding-left: 1rem; }
+.step { grid-column: 1; margin: 0 1rem 0.75rem 0; position: relative; text-align: right; }
+.step.lasna { grid-column: 3; margin: 0 0 0.75rem 1rem; text-align: left; }
+.step::after {
+  content: ""; position: absolute; top: 0.95rem; width: 0.75rem; height: 0.75rem; border-radius: 50%;
+  background: var(--paper); border: 2px solid var(--base); right: -1.4rem;
+}
+.step.lasna::after { border-color: var(--lasna); left: -1.4rem; right: auto; }
+.step.done::after { background: currentColor; }
+.step.base.done::after { background: var(--base); }
+.step.lasna.done::after { background: var(--lasna); }
+.card { background: var(--sheet); border: 1px solid var(--rule); border-radius: 6px; padding: 0.6rem 0.85rem; display: inline-block; max-width: 100%; text-align: left; }
+.card .what { font-weight: 500; }
+.card .meta { font-size: 0.8125rem; color: var(--ink-2); }
+.card .num { font-weight: 600; }
+.card.waiting { border-style: dashed; background: transparent; }
+.gap { grid-column: 1 / -1; text-align: center; font-size: 0.8125rem; color: var(--ink-2); margin: -0.25rem 0 0.75rem; }
+.gap span { background: var(--paper); padding: 0 0.5rem; position: relative; z-index: 1; }
+.stop { color: var(--stop); }
+.target { color: var(--target); }
+.step-in { animation: step-in 360ms ease-out both; }
+@keyframes step-in { from { opacity: 0; transform: translateY(6px); } }
+@media (prefers-reduced-motion: reduce) { .step-in { animation: none; } }
+
+/* Tables */
+.table-wrap { overflow-x: auto; border: 1px solid var(--rule); border-radius: 6px; background: var(--sheet); margin-top: 1rem; }
+table { border-collapse: collapse; width: 100%; font-size: 0.9375rem; }
+th, td { text-align: left; padding: 0.55rem 0.85rem; border-bottom: 1px solid var(--rule); white-space: nowrap; }
+th { font-weight: 500; color: var(--ink-2); font-size: 0.8125rem; }
+tbody tr:last-child td { border-bottom: 0; }
+td.n, th.n { text-align: right; }
+tr.selected td { background: color-mix(in srgb, var(--base) 9%, transparent); }
+button.seq {
+  font: inherit; font-weight: 600; color: var(--base); background: none; border: 0; padding: 0; cursor: pointer;
+  text-decoration: underline; text-decoration-color: var(--rule); text-underline-offset: 0.2em;
+}
+
+/* Ranges, money, contracts */
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); gap: 1rem; margin-top: 1rem; }
+.box { background: var(--sheet); border: 1px solid var(--rule); border-radius: 6px; padding: 0.85rem 1rem; }
+.box h3 { font-size: 1rem; font-weight: 600; margin: 0 0 0.35rem; }
+.box dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 0.15rem 1rem; font-size: 0.9375rem; }
+.box dt { color: var(--ink-2); }
+.box dd { margin: 0; text-align: right; }
+ol.ranges { list-style: none; margin: 0.5rem 0 0; padding: 0; font-size: 0.875rem; }
+ol.ranges li { padding: 0.35rem 0; border-top: 1px solid var(--rule); }
+pre { background: var(--sheet); border: 1px solid var(--rule); border-radius: 6px; padding: 0.85rem 1rem; overflow-x: auto; margin: 0.75rem 0 1rem; }
+footer { margin-top: 4rem; font-size: 0.8125rem; color: var(--ink-2); }
+
+@media (max-width: 44rem) {
+  h1 { font-size: 1.75rem; }
+  .lanes { grid-template-columns: 1fr; }
+  .lanes::before, .lanes::after, .lane-name { display: none; }
+  .step, .step.lasna { grid-column: 1; margin: 0 0 0.75rem; text-align: left; }
+  .step::after { display: none; }
+  .card { border-left: 4px solid var(--base); display: block; }
+  .step.lasna .card { border-left-color: var(--lasna); }
+  .card .chain { display: block; }
+  .gap { text-align: left; margin: -0.25rem 0 0.75rem 1rem; }
+}
+@media (min-width: 44.01rem) { .card .chain { display: none; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Tally Desk Reactive Executor</h1>
+    <p class="lede">An AI agent seals a trading verdict three times a day. Reactive Network contracts open a paper position for it, and close it when Binance candles touch its stop or target. Every step below is a transaction you can open.</p>
+    <p class="fresh" id="fresh" aria-live="polite">Reading the chains…</p>
+  </header>
+
+  <section aria-labelledby="loop-title">
+    <div class="loop-head">
+      <h2 id="loop-title">The loop</h2>
+      <span class="muted" id="loop-sub"></span>
+    </div>
+    <div class="lanes" id="lanes" role="list"></div>
+  </section>
+
+  <section aria-labelledby="verdicts-title">
+    <h2 id="verdicts-title">Every verdict since this deployment</h2>
+    <p class="muted">Select a dossier to see its loop. "Opened after" is counted in Base Sepolia blocks, 0.2 s each, from the block that sealed the verdict to the block that opened the position.</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr>
+          <th scope="col">Dossier</th><th scope="col">Market</th><th scope="col">Verdict</th>
+          <th scope="col" class="n">Entry</th><th scope="col" class="n">Stop</th><th scope="col" class="n">Target</th>
+          <th scope="col" class="n">Opened after</th><th scope="col">Status</th><th scope="col" class="n">Result</th>
+        </tr></thead>
+        <tbody id="verdicts"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section aria-labelledby="ranges-title">
+    <h2 id="ranges-title">Price ranges</h2>
+    <p class="muted">A range carries the low, the high and the close of every minute in its window, so no touch can slip between two reports. The Worker sends one when the price touches a level, when a newer position needs its own start, or every 4 hours while a position is open.</p>
+    <div class="grid" id="ranges"></div>
+  </section>
+
+  <section aria-labelledby="money-title">
+    <h2 id="money-title">Who pays for the loop</h2>
+    <p class="muted">The reactive contract pays for every reaction on Lasna, and the vault pays for every callback on Base Sepolia. Every 10 minutes the Worker covers any debt and refills a contract that runs low, so neither stops being served.</p>
+    <div class="grid" id="money"></div>
+  </section>
+
+  <section aria-labelledby="verify-title">
+    <h2 id="verify-title">Check it without this page</h2>
+    <p>The page reads a snapshot that the bridge Worker writes every 2 minutes from public RPCs. The same trace comes straight from the chains with:</p>
+    <pre><code id="trace-cmd">python3 tools/trace.py 842</code></pre>
+    <p>Raw data: <a href="/api/proof">/api/proof</a>. Source: <a href="https://github.com/AndriyAmaro/tally-reactive">github.com/AndriyAmaro/tally-reactive</a>.</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th scope="col">Contract</th><th scope="col">Chain</th><th scope="col">Address</th></tr></thead>
+        <tbody id="contracts"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <footer>Paper positions on testnets. No real funds move. Built for the Reactive Omni Buildathon.</footer>
+</main>
+<script>
+"use strict";
+const EXPLORER = { base: "https://sepolia.basescan.org/", lasna: "https://lasna.reactscan.net/" };
+const CHAIN = { base: "Base Sepolia", lasna: "Reactive Lasna" };
+const STALE_S = 300;
+let proof = null;
+let selected = null;
+
+function el(tag, props, ...kids) {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(props ?? {})) {
+    if (v === undefined || v === null || v === false) continue;
+    if (k === "class") node.className = v;
+    else if (k.startsWith("on")) node.addEventListener(k.slice(2), v);
+    else node.setAttribute(k, v);
+  }
+  for (const kid of kids.flat()) if (kid !== null && kid !== undefined && kid !== false) node.append(kid);
+  return node;
+}
+const price = (n) => n === null || n === undefined ? "" : n.toLocaleString("en-US", { maximumFractionDigits: 8 });
+const signed = (n) => (n > 0 ? "+" : "") + n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const utc = (t, withDate) => new Date(t * 1000).toLocaleString("en-GB", {
+  timeZone: "UTC", hour: "2-digit", minute: "2-digit", ...(withDate ? { day: "numeric", month: "short" } : { second: "2-digit" }),
+}) + " UTC";
+const secs = (s) => s.toFixed(1) + " s";
+const short = (h) => h.slice(0, 8) + "…" + h.slice(-4);
+const txLink = (chain, tx) => el("a", { href: EXPLORER[chain] + "tx/" + tx, class: "hash", target: "_blank", rel: "noopener" }, short(tx));
+function span(seconds) {
+  const s = Math.abs(seconds);
+  if (s < 90) return Math.round(s) + " s";
+  if (s < 5400) return Math.round(s / 60) + " min";
+  const h = Math.floor(s / 3600), m = Math.round((s % 3600) / 60);
+  return h + " h" + (m ? " " + m + " min" : "");
+}
+
+function stepText(s, v) {
+  switch (s.name) {
+    case "VerdictSealed": return [`Verdict sealed: ${s.action} ${s.symbol}`, `entry ${price(s.entry)}, stop ${price(s.stop)}, target ${price(s.target)}`];
+    case "Decided": return [`Reactive contract: ${s.what}`, null];
+    case "PositionOpened": return [el("span", {}, "Position opened, ", el("span", { class: "num" }, secs(v.openLoopS)), " after the verdict"), `${s.loopBlocks} blocks` + (s.markAtOpen ? `, last price ${price(s.markAtOpen)}` : "")];
+    case "OpenRejected": return ["Vault refused the open", `reason ${s.reason}`];
+    case "PriceRange": return [`Range touched the ${v.status.endsWith("stop") ? "stop" : "target"}`, `low ${price(s.low)}, high ${price(s.high)} (${s.source}, ${utc(s.fromTime)} to ${utc(s.toTime)})`];
+    case "PositionClosed": return [
+      el("span", {}, `Closed at ${s.reason} ${price(s.exit)}, `, el("span", { class: "num " + (s.pnl >= 0 ? "target" : "stop") }, signed(s.pnl))),
+      `${s.loopBlocks} blocks (${secs(v.closeLoopS)}) after the range`];
+    case "CloseIgnored": return ["Vault ignored a close", null];
+    default: return [s.name, null];
+  }
+}
+
+function renderLoop() {
+  const lanes = document.getElementById("lanes");
+  lanes.replaceChildren(el("div", { class: "lane-name base", "aria-hidden": "true" }, CHAIN.base), el("div", { class: "lane-name lasna", "aria-hidden": "true" }, CHAIN.lasna));
+  const v = proof.verdicts.find((x) => x.seq === selected);
+  const sub = document.getElementById("loop-sub");
+  if (!v) { sub.textContent = "No verdict has reached the board yet. The agent seals one every 8 hours."; return; }
+  sub.textContent = `dossier ${v.seq}, ${v.action ?? ""} ${v.symbol}`;
+  document.getElementById("trace-cmd").textContent = `python3 tools/trace.py ${v.seq}`;
+  // one row per step, so the loop zigzags between the lanes in the order it ran
+  let prev = null, row = 2;
+  v.steps.forEach((s, i) => {
+    if (prev && s.time - prev.time > 90) lanes.append(el("div", { class: "gap", "aria-hidden": "true", style: `grid-row:${row++}` }, el("span", {}, `${span(s.time - prev.time)} later`)));
+    const [what, detail] = stepText(s, v);
+    lanes.append(el("div", { class: `step ${s.chain} done step-in`, role: "listitem", style: `grid-row:${row++};animation-delay:${i * 70}ms` },
+      el("div", { class: "card" },
+        el("div", { class: "meta chain" }, CHAIN[s.chain]),
+        el("div", { class: "what" }, what),
+        detail && el("div", { class: "meta" }, detail),
+        el("div", { class: "meta" }, `block ${s.block.toLocaleString("en-US")}, ${utc(s.time)}, `, txLink(s.chain, s.tx)))));
+    prev = s;
+  });
+  if (v.status === "open") {
+    const cov = proof.status.symbols[v.symbol]?.positions.find((p) => String(p.seq) === String(v.seq))?.coveredUntil;
+    lanes.append(el("div", { class: "step base step-in", role: "listitem", style: `grid-row:${row};animation-delay:${v.steps.length * 70}ms` },
+      el("div", { class: "card waiting" },
+        el("div", { class: "what" }, "Waiting for a range to touch a level"),
+        el("div", { class: "meta" }, el("span", { class: "stop" }, `stop ${price(v.stop)}`), ", ", el("span", { class: "target" }, `target ${price(v.target)}`)),
+        cov && el("div", { class: "meta" }, `prices checked through ${utc(cov, true)}`))));
+  }
+}
+
+function renderVerdicts() {
+  const rows = proof.verdicts.map((v) => el("tr", { class: v.seq === selected ? "selected" : null },
+    el("td", {}, el("button", { class: "seq", type: "button", "aria-pressed": String(v.seq === selected), onclick: () => select(v.seq) }, String(v.seq))),
+    el("td", {}, v.symbol ?? ""), el("td", {}, v.action ?? ""),
+    el("td", { class: "n" }, price(v.entry)), el("td", { class: "n" }, price(v.stop)), el("td", { class: "n" }, price(v.target)),
+    el("td", { class: "n" }, v.openLoopS === null ? "" : secs(v.openLoopS)),
+    el("td", {}, v.status),
+    el("td", { class: "n" }, v.pnl === null ? "" : el("span", { class: v.pnl >= 0 ? "target" : "stop" }, signed(v.pnl)))));
+  document.getElementById("verdicts").replaceChildren(...(rows.length ? rows : [el("tr", {}, el("td", { colspan: "9", class: "muted" }, "No verdict yet."))]));
+}
+
+function renderRanges() {
+  const boxes = Object.entries(proof.status.symbols).map(([symbol, s]) => {
+    const list = proof.ranges[symbol] ?? [];
+    const open = s.positions.filter((p) => p.state === 2).length;
+    return el("div", { class: "box" },
+      el("h3", {}, symbol),
+      el("dl", {},
+        el("dt", {}, "Open positions"), el("dd", {}, String(open)),
+        el("dt", {}, "Feed covered until"), el("dd", {}, s.coveredUntil ? utc(s.coveredUntil, true) : "nothing yet"),
+        el("dt", {}, "Ranges sent"), el("dd", {}, String(list.length))),
+      list.length
+        ? el("ol", { class: "ranges" }, list.slice(0, 5).map((r) => el("li", {},
+            `${utc(r.fromTime, true)} to ${utc(r.toTime)}: low ${price(r.low)}, high ${price(r.high)}, ${r.source} `, txLink(r.chain, r.tx))))
+        : el("p", { class: "small muted", style: "margin:0.5rem 0 0" }, open ? "No range sent yet: none has touched a level, and the 4-hour heartbeat has not come due." : "No open position, so no range is needed."));
+  });
+  document.getElementById("ranges").replaceChildren(...boxes);
+}
+
+function renderMoney() {
+  const m = proof.status.money;
+  const debt = (d, unit) => d > 0 ? el("span", { class: "stop" }, `${d.toFixed(4)} ${unit}`) : "none";
+  document.getElementById("money").replaceChildren(
+    el("div", { class: "box" }, el("h3", {}, "Reactive contract, Lasna"),
+      el("dl", {}, el("dt", {}, "Balance"), el("dd", {}, `${m.reactiveLreact.toFixed(4)} lREACT`), el("dt", {}, "Debt"), el("dd", {}, debt(m.reactiveDebt, "lREACT")))),
+    el("div", { class: "box" }, el("h3", {}, "Vault, Base Sepolia"),
+      el("dl", {}, el("dt", {}, "Balance"), el("dd", {}, `${m.vaultEth.toFixed(5)} ETH`), el("dt", {}, "Debt"), el("dd", {}, debt(m.vaultDebt, "ETH")))),
+    el("div", { class: "box" }, el("h3", {}, "Refill wallet"),
+      el("dl", {}, el("dt", {}, "On Lasna"), el("dd", {}, `${m.walletLreact.toFixed(4)} lREACT`), el("dt", {}, "On Base Sepolia"), el("dd", {}, `${m.walletEth.toFixed(5)} ETH`))));
+}
+
+function renderContracts() {
+  const s = proof.status;
+  const rows = [["VerdictBoard", "base", s.board], ["PriceFeed", "base", s.feed], ["PaperVault", "base", s.vault], ["TallyReactive", "lasna", s.reactive]];
+  document.getElementById("contracts").replaceChildren(...rows.map(([name, chain, addr]) => el("tr", {},
+    el("td", {}, name), el("td", {}, CHAIN[chain]),
+    el("td", {}, el("a", { href: EXPLORER[chain] + "address/" + addr, class: "hash", target: "_blank", rel: "noopener" }, addr)))));
+}
+
+function renderFresh() {
+  const node = document.getElementById("fresh");
+  const age = Math.max(0, Math.floor(Date.now() / 1000) - proof.at);
+  node.replaceChildren(age > STALE_S
+    ? el("span", { class: "stale" }, `This snapshot is ${span(age)} old. The Worker writes one every 2 minutes, so it may be behind; the chains are the source of truth.`)
+    : el("span", {}, "Read from Base Sepolia and Reactive Lasna at ", el("b", {}, utc(proof.at)), `, ${span(age)} ago. Refreshes every 30 s.`));
+}
+
+function select(seq) {
+  selected = seq;
+  renderLoop(); renderVerdicts();
+  document.getElementById("loop-title").scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+}
+
+async function load() {
+  try {
+    const res = await fetch("/api/proof", { cache: "no-store" });
+    const body = await res.json();
+    if (!res.ok) throw new Error(body.error ?? res.status);
+    const first = proof === null;
+    proof = body;
+    if (selected === null || !proof.verdicts.some((v) => v.seq === selected)) selected = proof.verdicts.find((v) => v.status !== "sealed" && !v.status.startsWith("skipped"))?.seq ?? proof.verdicts[0]?.seq ?? null;
+    renderFresh(); renderVerdicts(); renderRanges(); renderMoney(); renderContracts();
+    if (first) renderLoop();
+  } catch (err) {
+    document.getElementById("fresh").replaceChildren(el("span", { class: "stale" }, `Could not read the snapshot (${err.message}). Retrying in 30 s.`));
+  }
+}
+load();
+setInterval(load, 30000);
+setInterval(() => proof && renderFresh(), 5000);
+</script>
+</body>
+</html>

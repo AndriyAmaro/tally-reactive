@@ -4,12 +4,15 @@
 //     since the positions' coverage ended, from one-minute candles, and report it when it touches a level, when a
 //     newer position needs its own start, or every 4 hours.
 // It decides nothing: opening and closing are decided on-chain by TallyReactive on Reactive Lasna, from the ranges.
-// GET / returns a public status (no key, no secret), used by the proof page and for monitoring.
+// Every 2 minutes, in its own invocation, it indexes the loop's events on both chains into a journal (a Durable Object) and stores a snapshot
+// for the public proof page: GET / is the page, GET /api/proof its data (public chain data only, no key, no secret).
 import { DurableObject } from "cloudflare:workers";
-import { createPublicClient, createWalletClient, defineChain, http, parseAbi, parseEther } from "viem";
+import { createPublicClient, createWalletClient, defineChain, http, parseAbi, parseEther, toHex } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { baseSepolia } from "viem/chains";
 import { BINANCE_KLINES, CANDLE_SOURCES, MINUTE, OPEN, SYMBOLS, dossiersFromTail, planRange, publishArgs, symbol32, topUp } from "./bridge.js";
+import { buildProof, decodeRow } from "./journal.js";
+import PAGE from "./page.html";
 
 const USER_AGENT = "tally-reactive-bridge/1.0";
 
@@ -22,6 +25,32 @@ export class BinanceRelay extends DurableObject {
     const target = new URL(request.url).searchParams.get("u") ?? "";
     if (!target.startsWith(BINANCE_KLINES)) return new Response("only Binance klines", { status: 400 });
     return fetch(target, { headers: { "User-Agent": USER_AGENT } });
+  }
+}
+
+/** The loop's events from both chains, decoded, plus a key-value table for the indexing cursors and the snapshot. */
+export class Journal extends DurableObject {
+  constructor(ctx, env) {
+    super(ctx, env);
+    this.sql = ctx.storage.sql;
+    this.sql.exec("CREATE TABLE IF NOT EXISTS rows (chain TEXT, block INTEGER, log_index INTEGER, json TEXT, PRIMARY KEY (chain, block, log_index))");
+    this.sql.exec("CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT)");
+  }
+  get(k) {
+    return this.sql.exec("SELECT v FROM kv WHERE k = ?", k).toArray()[0]?.v ?? null;
+  }
+  put(k, v) {
+    this.sql.exec("INSERT OR REPLACE INTO kv VALUES (?, ?)", k, v);
+  }
+  /** Stores the rows of a block span and moves the chain's cursor to its end, atomically. */
+  append(chain, toBlock, rows) {
+    this.ctx.storage.transactionSync(() => {
+      for (const r of rows) this.sql.exec("INSERT OR IGNORE INTO rows VALUES (?, ?, ?, ?)", chain, r.block, r.logIndex, JSON.stringify(r));
+      this.put(`cursor:${chain}`, String(toBlock));
+    });
+  }
+  rows() {
+    return this.sql.exec("SELECT json FROM rows").toArray().map((r) => JSON.parse(r.json));
   }
 }
 
@@ -58,7 +87,9 @@ function clients(env) {
   const account = env.PUBLISHER_KEY ? privateKeyToAccount(env.PUBLISHER_KEY) : null;
   const wallet = account && createWalletClient({ account, chain: baseSepolia, transport: http(env.BASE_RPC) });
   const lasnaWallet = account && createWalletClient({ account, chain: lasna, transport: http(env.LASNA_RPC) });
-  return { base, reactive, wallet, lasnaWallet };
+  // sepolia.base.org caps eth_getLogs at 200 blocks (40 s of Base Sepolia); the journal reads logs from publicnode
+  const baseLogs = createPublicClient({ chain: baseSepolia, transport: http(env.BASE_LOGS_RPC) });
+  return { base, reactive, wallet, lasnaWallet, baseLogs };
 }
 
 async function getJson(url, init) {
@@ -181,8 +212,7 @@ async function run(env, when) {
   console.log(log.length ? log.join("\n") : "nothing to carry");
 }
 
-async function status(env) {
-  const c = clients(env);
+async function status(env, c) {
   const lastSeq = await c.base.readContract({ address: env.BOARD, abi: ABI, functionName: "lastSeq" });
   const symbols = {};
   for (const symbol of SYMBOLS) {
@@ -207,12 +237,66 @@ async function status(env) {
   return { board: env.BOARD, feed: env.FEED, reactive: env.REACTIVE, vault: env.VAULT, lastSeq: Number(lastSeq), money, symbols };
 }
 
+const JOURNAL_CRON = "*/2 * * * *"; // must match wrangler.toml
+const journalOf = (env) => env.JOURNAL.get(env.JOURNAL.idFromName("proof"));
+const LOG_SPAN = 40_000; // blocks per eth_getLogs call: catches up from the deployment in a few runs, then ~300 a minute
+const SAFE_LAG = { base: 10, lasna: 3 }; // stay this many blocks behind the head, out of reach of a short reorg
+
+/** Reads the new logs of our contracts on both chains, from each chain's cursor, into the journal. */
+async function index(env, c, journal) {
+  const spans = [
+    { chain: "base", client: c.baseLogs, address: [env.BOARD, env.FEED, env.VAULT], from: Number(env.FROM_BLOCK) },
+    { chain: "lasna", client: c.reactive, address: [env.REACTIVE], from: Number(env.LASNA_FROM_BLOCK) },
+  ];
+  for (const { chain, client, address, from } of spans) {
+    const cursor = Number((await journal.get(`cursor:${chain}`)) ?? from - 1);
+    const head = Number(await client.getBlockNumber()) - SAFE_LAG[chain];
+    if (head <= cursor) continue;
+    const to = Math.min(head, cursor + LOG_SPAN);
+    const logs = await client.request({ method: "eth_getLogs", params: [{ address, fromBlock: toHex(cursor + 1), toBlock: toHex(to) }] });
+    const rows = [];
+    for (const log of logs) {
+      // Lasna fills blockTimestamp with 0x0, so a zero means "ask the block"
+      const time = Number(log.blockTimestamp ?? 0) || Number((await client.getBlock({ blockNumber: BigInt(log.blockNumber) })).timestamp);
+      const row = decodeRow(chain, log, time);
+      if (row) rows.push(row);
+    }
+    await journal.append(chain, to, rows);
+  }
+}
+
+/** Indexes, then stores what the proof page shows, so a page view reads one stored value and never an RPC. */
+async function record(env) {
+  const c = clients(env);
+  const journal = journalOf(env);
+  await index(env, c, journal);
+  const proof = buildProof(await journal.rows());
+  const snapshot = { at: Math.floor(Date.now() / 1000), status: await status(env, c), ...proof };
+  await journal.put("snapshot", JSON.stringify(snapshot));
+}
+
+const PAGE_HEADERS = {
+  "content-type": "text/html; charset=utf-8",
+  "content-security-policy": "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+  "x-content-type-options": "nosniff",
+  "referrer-policy": "no-referrer",
+};
+
 export default {
   async scheduled(event, env, ctx) {
-    ctx.waitUntil(run(env, new Date(event.scheduledTime)));
+    // separate cron triggers, so the journal never spends the bridge's CPU budget nor fails its run
+    ctx.waitUntil(event.cron === JOURNAL_CRON ? record(env) : run(env, new Date(event.scheduledTime)));
   },
-  async fetch(_request, env) {
-    const body = JSON.stringify(await status(env), null, 1);
-    return new Response(body, { headers: { "content-type": "application/json", "access-control-allow-origin": "*" } });
+  async fetch(request, env) {
+    if (request.method !== "GET" && request.method !== "HEAD") return new Response("GET only", { status: 405 });
+    const { pathname } = new URL(request.url);
+    if (pathname === "/") return new Response(PAGE, { headers: PAGE_HEADERS });
+    if (pathname === "/api/proof") {
+      const snapshot = await journalOf(env).get("snapshot");
+      const json = { "content-type": "application/json", "access-control-allow-origin": "*", "cache-control": "no-cache" };
+      if (!snapshot) return new Response(JSON.stringify({ error: "no snapshot yet: the Worker writes one every 2 minutes" }), { status: 503, headers: json });
+      return new Response(snapshot, { headers: json });
+    }
+    return new Response("not found", { status: 404 });
   },
 };

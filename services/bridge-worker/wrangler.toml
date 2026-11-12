@@ -6,7 +6,7 @@ compatibility_date = "2026-11-11"
 workers_dev = true
 
 [triggers]
-crons = ["* * * * *"]
+crons = ["* * * * *", "*/2 * * * *"] # the bridge every minute; the proof journal every 2 minutes
 
 # Binance klines are fetched by a Durable Object pinned to Europe (US data centers get HTTP 451 from Binance).
 [[durable_objects.bindings]]
@@ -17,6 +17,15 @@ class_name = "BinanceRelay"
 tag = "v1"
 new_sqlite_classes = ["BinanceRelay"]
 
+# The proof journal: the loop's events on both chains and the snapshot the public page reads.
+[[durable_objects.bindings]]
+name = "JOURNAL"
+class_name = "Journal"
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["Journal"]
+
 [vars]
 BOARD = "0x3bd9c1D3A048aAa726bAB7AAEc6ca7FC8cCb1594"
 FEED = "0xB69ADFC80f8Bf34c741E394be2d63625F11b4b86"
@@ -25,6 +34,10 @@ VAULT = "0x76541B1516d8EF923bcab4A7A19626b498eE8cc9"
 PROXY = "0x476F44b11F5C942c58f4c8E3d0300E5710743585"
 PUBLISHER = "0xFC3A67916dbb282D02BEBA221CCa16F93545A65e"
 BASE_RPC = "https://sepolia.base.org"
+BASE_LOGS_RPC = "https://base-sepolia-rpc.publicnode.com"
 LASNA_RPC = "https://lasna-rpc.rnk.dev/"
 LEDGER_BASE = "https://raw.githubusercontent.com/AndriyAmaro/tally-desk/otari/ledger/"
 FIRST_SEQ = "842"
+# first blocks of the v2 deployment (deployments/base_sepolia.json): where the journal starts reading
+FROM_BLOCK = "57650229"
+LASNA_FROM_BLOCK = "8131865"

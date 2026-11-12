@@ -41,8 +41,11 @@ closing are decided on-chain, by `TallyReactive`, from events.
 | `PaperVault` | Base Sepolia | [`0x76541B1516d8EF923bcab4A7A19626b498eE8cc9`](https://sepolia.basescan.org/address/0x76541B1516d8EF923bcab4A7A19626b498eE8cc9) |
 | `TallyReactive` | Reactive Lasna | [`0xD0520576dC13cF7c913563e18A84B521AE07251c`](https://lasna.reactscan.net/address/0xD0520576dC13cF7c913563e18A84B521AE07251c) |
 
-Bridge status (public, no key): <https://tally-reactive-bridge.andrifullstackdev.workers.dev/>: the board's last
-verdict, each symbol's price coverage and open positions, and the balances and debts of both paying contracts.
+**Live proof page:** <https://tally-reactive-bridge.andrifullstackdev.workers.dev/>. Every verdict since the
+deployment, its loop drawn across both chains with a link to each transaction and the measured time to open and
+close, the price ranges sent per symbol, and the balances and debts of both paying contracts. The Worker indexes the
+contracts' events from public RPCs into a journal (a Durable Object) every 2 minutes, so a page view reads one stored
+snapshot and never an RPC; the raw data is at [`/api/proof`](https://tally-reactive-bridge.andrifullstackdev.workers.dev/api/proof).
 
 ### One verdict, end to end
 
@@ -174,7 +177,7 @@ vault wired in). The key is read from a file outside the repository and never pr
 | `src/Verdicts.sol` | the shared rules: levels, the candle rule, result |
 | `src/probe/` | the latency probe (ping, react, pong) |
 | `test/` | Foundry tests and the loop simulator |
-| `services/bridge-worker/` | the Cloudflare Worker that runs the bridge every minute, and the Binance relay |
+| `services/bridge-worker/` | the Cloudflare Worker: the bridge every minute, the Binance relay, the proof journal and page |
 | `tools/` | `bench.py` (latency), `trace.py` (one verdict, both chains), `deploy_blocks.py` (deployment blocks) |
 | `deployments/`, `bench/` | public addresses (v2 and the retired v1) and measured loops |
 

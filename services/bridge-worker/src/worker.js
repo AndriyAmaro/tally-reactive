@@ -362,7 +362,7 @@ function autonomy(env, rows, kv) {
   };
 }
 const journalOf = (env) => env.JOURNAL.get(env.JOURNAL.idFromName("proof"));
-const LOG_SPAN = 40_000; // blocks per eth_getLogs call: catches up from the deployment in a few runs, then ~300 a minute
+const LOG_SPAN = 25_000; // blocks per eth_getLogs call: Lasna refuses spans over 30k; catches up in a few runs, then ~300 a minute
 const SAFE_LAG = { base: 10, lasna: 3 }; // stay this many blocks behind the head, out of reach of a short reorg
 
 /** Reads the new logs of our contracts on both chains, from each chain's cursor, into the journal. */

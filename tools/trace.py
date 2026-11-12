@@ -56,7 +56,7 @@ def words(data: str) -> list[int]:
 
 def logs(net: str, address: str, seq: int, from_block: int) -> list[dict]:
     head = int(rpc(net, "eth_blockNumber", []), 16)
-    out, step = [], 45_000
+    out, step = [], 25_000  # Lasna refuses getLogs spans over 30k blocks
     for start in range(from_block, head + 1, step):
         out += rpc(net, "eth_getLogs", [{"address": address, "fromBlock": hex(start), "toBlock": hex(min(start + step - 1, head)),
                                          "topics": [None, "0x" + format(seq, "064x")]}])

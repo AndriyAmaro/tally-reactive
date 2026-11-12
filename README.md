@@ -52,7 +52,8 @@ snapshot and never an RPC; the raw data is at [`/api/proof`](https://tally-react
 ### One verdict, end to end
 
 Dossier 842 of the ledger: SHORT SOLUSDT, entry 83.68, stop 85.005357, target 81.029287, size 75.45139742.
-`python3 tools/trace.py 842` prints:
+From the sealed verdict to the closed position, on 2026-11-12 (`python3 tools/trace.py 842` prints the verdict's
+steps; the range is on the proof page):
 
 | Chain | Block | Step | Transaction |
 |---|---|---|---|
@@ -60,13 +61,31 @@ Dossier 842 of the ledger: SHORT SOLUSDT, entry 83.68, stop 85.005357, target 81
 | Lasna | 8132036 | reactive contract decides: open requested | [`0xf3d9d68e…`](https://lasna.reactscan.net/tx/0xf3d9d68e435ce230c39c3b7f9456b34b8eb64d09c987dc989aa98bff1ea357c0) |
 | Base Sepolia | 57651182 | vault opens the position, **5 blocks (1.0 s) after the verdict** | [`0x845b9f6b…`](https://sepolia.basescan.org/tx/0x845b9f6b57cfb464dae53c7396fbfd7d002ed7471588b0f9793242b77deb9fc7) |
 | Lasna | 8132037 | reactive contract confirms the open; price coverage starts | [`0xfcad8515…`](https://lasna.reactscan.net/tx/0xfcad8515293702cf86866f3e6b7c57219b30cd4aace807faa2eda57c5095cd29) |
+| Base Sepolia | 57835715 | fast watch reports the range: Binance traded at 80.89 at 13:10:05 UTC, below the target | [`0xa95e129c…`](https://sepolia.basescan.org/tx/0xa95e129cc51dafcc43086a8b6cb589c03e1bf6506f69a2ff8e0ed0fa719498cb) |
+| Lasna | 8166780 | reactive contract decides: close at target | [`0x43ca7ea2…`](https://lasna.reactscan.net/tx/0x43ca7ea226248edb989bc59ec3b0bbd1cb9a7c6b5ec54b8f145d0d5655ada126) |
+| Base Sepolia | 57835721 | vault closes at 81.029287, **+200.00**, 6 blocks (1.2 s) after the range | [`0xdbc50493…`](https://sepolia.basescan.org/tx/0xdbc5049307502d8d2d0553b3e23b1cb464cd5438e77b5090b92fa26d7a229613) |
+| Lasna | 8166781 | reactive contract confirms: position finished | [`0xae983253…`](https://lasna.reactscan.net/tx/0xae983253e8214d23e08df71448f57a6268249c48cf4e9bbebed59bc78df2b6b7) |
 
-The position stays open until a Binance range touches one of its levels; the close will appear in the same trace.
-The first v2 range came four hours after the open, as a heartbeat: Binance one-minute candles from 02:56 to 06:57 UTC,
-low 82.50, high 83.55, close 82.59 ([`0x2715b615…`](https://sepolia.basescan.org/tx/0x2715b6151f66841d094b0372fc8a40c1b47244f2628f93f25a42c990dbffc8d7)).
-No level was touched, so the reactive contract only moved 842's coverage to 06:57.
-842 was sealed at 00:51 UTC on 2026-11-12, two hours before this deployment; Binance's one-minute candles show no touch of
-either level between the sealing and the open (low 82.94, high 83.92), so opening it late changes nothing.
+Between the open and the touch, two 4-hour heartbeat ranges moved 842's coverage without touching a level (the first:
+low 82.50, high 83.55, [`0x2715b615…`](https://sepolia.basescan.org/tx/0x2715b6151f66841d094b0372fc8a40c1b47244f2628f93f25a42c990dbffc8d7)).
+842 was sealed at 00:51 UTC, two hours before this deployment; Binance's one-minute candles show no touch of either
+level between the sealing and the open (low 82.94, high 83.92), so opening it late changes nothing.
+
+### From the trade to the close, in seconds
+
+Both open positions reached their targets within 17 seconds of each other on 2026-11-12, and the fast watch caught
+both. Times are Binance's one-second candles (the first second that traded at the level) and Base Sepolia block
+times:
+
+| Dossier | Target | First trade at the level | Range on-chain | Position closed | Trade to close |
+|---|---|---|---|---|---|
+| 843 SHORT BTCUSDT | 72462.02 | 13:09:48, low 72446.20 | 13:09:51 ([`0xbcbef518…`](https://sepolia.basescan.org/tx/0xbcbef5189da9c05fcb276d2b1601f50bfd821fab30fd1716e768c9354c7f9f2b)) | 13:09:53 ([`0xf9103714…`](https://sepolia.basescan.org/tx/0xf910371465275159d2ac0354a601f90cffecccc03464bffbff5cc3785ae48670)) | **5 s** |
+| 842 SHORT SOLUSDT | 81.03 | 13:10:05, low 80.89 | 13:10:11 ([`0xa95e129c…`](https://sepolia.basescan.org/tx/0xa95e129cc51dafcc43086a8b6cb589c03e1bf6506f69a2ff8e0ed0fa719498cb)) | 13:10:13 ([`0xdbc50493…`](https://sepolia.basescan.org/tx/0xdbc5049307502d8d2d0553b3e23b1cb464cd5438e77b5090b92fa26d7a229613)) | **8 s** |
+
+Bitcoin traded below 843's target for two seconds (13:09:48 and 13:09:49) and was back above it at 13:09:50. A
+bridge that reported one price a minute, like this project's first deployment, would have needed luck to see it;
+the range carries the low of every second it covers, so the contract saw the touch and closed the position. Each
+close is +200.00, the result the ledger's paper rules give for a target.
 
 ## What the first live run taught us
 
@@ -114,8 +133,9 @@ records the three transaction hashes of every loop in [`bench/`](bench/):
 
 On Base Sepolia, with 200 ms blocks, the full loop through Reactive Omni lands in 5 to 11 blocks. Once a range that
 touches a level reaches the chain, the close follows in about two seconds, with no keeper bot. Near a level, the fast
-watch sends that range a few seconds after Binance trades at it (one-second candles, checked every 2 seconds);
-farther away, the minute cron sends it within a minute or two of the touch.
+watch sends that range a few seconds after Binance trades at it (one-second candles, checked every 2 seconds): on
+the first two live touches, 3 and 6 seconds, and **5 and 8 seconds from the trade to the closed position**. Farther
+away, the minute cron sends it within a minute or two of the touch.
 
 **Cost of one position:** four reactive transactions (verdict, open confirmed, range at a level, close confirmed)
 and two callbacks (open, close), asserted by a test. Measured on Lasna: about 0.0122 lREACT per reactive

@@ -1,66 +1,186 @@
-## Foundry
+# Tally Desk Reactive Executor
 
-**Foundry is a blazing fast, portable and modular toolkit for Ethereum application development written in Rust.**
+**AI verdicts, executed on-chain by Reactive Network contracts, with no server in the decision path.**
+Every execution carries the hash of the dossier that decided it, every loop is timed, and the stop and target rule
+is the AI ledger's own candle rule, checked on-chain.
 
-Foundry consists of:
+[Tally Desk](https://github.com/AndriyAmaro/tally-desk) is an autonomous paper-trading agent that has been running
+on its own for weeks: open-weight models argue each decision, a rules engine turns the argument into a verdict, and
+the verdict is sealed into a hash-chained ledger three times a day. This repository is the layer that **acts** on
+those verdicts. A reactive contract on Reactive Lasna opens a paper position for each sealed LONG or SHORT verdict,
+closes it when the market touches its stop or its target, and keeps its view in step with the vault through the
+vault's own events.
 
-- **Forge**: Ethereum testing framework (like Truffle, Hardhat and DappTools).
-- **Cast**: Swiss army knife for interacting with EVM smart contracts, sending transactions and getting chain data.
-- **Anvil**: Local Ethereum node, akin to Ganache, Hardhat Network.
-- **Chisel**: Fast, utilitarian, and verbose solidity REPL.
-
-## Documentation
-
-https://book.getfoundry.sh/
-
-## Usage
-
-### Build
-
-```shell
-$ forge build
+```mermaid
+sequenceDiagram
+    autonumber
+    participant L as Tally Desk ledger<br/>(sealed verdicts)
+    participant W as Bridge Worker<br/>(every minute)
+    participant B as Base Sepolia<br/>VerdictBoard · PriceFeed · PaperVault
+    participant R as Reactive Lasna<br/>TallyReactive
+    L->>W: new sealed dossier (seq, levels, size, hash)
+    W->>B: VerdictBoard.publish(...)  emits VerdictSealed
+    B-->>R: react(VerdictSealed): risk rules in code
+    R->>B: callback PaperVault.open(...)  emits PositionOpened
+    B-->>R: react(PositionOpened): Open, price coverage starts
+    W->>B: PriceFeed.report(low, high, close, from, to, source)  emits PriceRange
+    B-->>R: react(PriceRange): did the range touch a level? stop first
+    R->>B: callback PaperVault.close(...)  emits PositionClosed
+    B-->>R: react(PositionClosed): position finished
 ```
 
-### Test
+The bridge decides nothing: it copies what the ledger sealed and the candles the exchange printed. Opening and
+closing are decided on-chain, by `TallyReactive`, from events.
 
-```shell
-$ forge test
+## Live on testnet
+
+| Contract | Chain | Address |
+|---|---|---|
+| `VerdictBoard` | Base Sepolia | [`0x3bd9c1D3A048aAa726bAB7AAEc6ca7FC8cCb1594`](https://sepolia.basescan.org/address/0x3bd9c1D3A048aAa726bAB7AAEc6ca7FC8cCb1594) |
+| `PriceFeed` | Base Sepolia | [`0xB69ADFC80f8Bf34c741E394be2d63625F11b4b86`](https://sepolia.basescan.org/address/0xB69ADFC80f8Bf34c741E394be2d63625F11b4b86) |
+| `PaperVault` | Base Sepolia | [`0x76541B1516d8EF923bcab4A7A19626b498eE8cc9`](https://sepolia.basescan.org/address/0x76541B1516d8EF923bcab4A7A19626b498eE8cc9) |
+| `TallyReactive` | Reactive Lasna | [`0xD0520576dC13cF7c913563e18A84B521AE07251c`](https://lasna.reactscan.net/address/0xD0520576dC13cF7c913563e18A84B521AE07251c) |
+
+Bridge status (public, no key): <https://tally-reactive-bridge.andrifullstackdev.workers.dev/>: the board's last
+verdict, each symbol's price coverage and open positions, and the balances and debts of both paying contracts.
+
+### One verdict, end to end
+
+Dossier 842 of the ledger: SHORT SOLUSDT, entry 83.68, stop 85.005357, target 81.029287, size 75.45139742.
+`python3 tools/trace.py 842` prints:
+
+| Chain | Block | Step | Transaction |
+|---|---|---|---|
+| Base Sepolia | 57651177 | verdict sealed on the board | [`0xb27b7803…`](https://sepolia.basescan.org/tx/0xb27b78035104b1a69e75bdf9de8f6b3e1208200c0e04f60def957456621e71aa) |
+| Lasna | 8132036 | reactive contract decides: open requested | [`0xf3d9d68e…`](https://lasna.reactscan.net/tx/0xf3d9d68e435ce230c39c3b7f9456b34b8eb64d09c987dc989aa98bff1ea357c0) |
+| Base Sepolia | 57651182 | vault opens the position, **5 blocks (1.0 s) after the verdict** | [`0x845b9f6b…`](https://sepolia.basescan.org/tx/0x845b9f6b57cfb464dae53c7396fbfd7d002ed7471588b0f9793242b77deb9fc7) |
+| Lasna | 8132037 | reactive contract confirms the open; price coverage starts | [`0xfcad8515…`](https://lasna.reactscan.net/tx/0xfcad8515293702cf86866f3e6b7c57219b30cd4aace807faa2eda57c5095cd29) |
+
+The position stays open until a Binance range touches one of its levels; the close will appear in the same trace.
+842 was sealed at 00:51 UTC on 2026-11-12, two hours before this deployment; Binance's one-minute candles show no touch of
+either level between the sealing and the open (low 82.94, high 83.92), so opening it late changes nothing.
+
+## What the first live run taught us
+
+The first deployment ([`deployments/base_sepolia-v1.json`](deployments/base_sepolia-v1.json)) carried single
+prices: one price a minute, reported after a 0.20% move. It opened dossier 841 (SHORT ETHUSDT, target 2036.939287)
+**7 blocks (1.4 s) after the verdict was sealed**, and then it missed the close:
+
+- At 23:13 UTC on 2026-11-11, Binance printed a low of **2035.83**, below the target. By the ledger's rule (a
+  candle's low or high touching a level), position 841 closed at its target for +200.00.
+- The v1 feed saw 2040.75 that minute, and the 0.20% rule held back anything closer. The vault kept 841 open.
+- Reporting every 0.20% move also cost about 8 reactive transactions an hour: the reactive contract spent its
+  0.5 lREACT in about 4 hours, went into debt, and stopped receiving events until the debt was covered.
+
+So v2 reports **ranges**: the low, the high and the close of every minute between `fromTime` and `toTime`. A range
+holds every price touched in its window, so no touch can fall between two reports, and the contract applies the
+ledger's own candle rule to it. The data comes from **Binance**, the ledger's own source: Kraken's low in the same
+minute was 2036.99, five cents above the target, so even the right rule on another exchange's candles would have
+missed it.
+
+## The price path
+
+- **Coverage.** Each position is covered from the first whole minute after its open. A range is applied to a
+  position only from its coverage on, so a price from before the open can never close it (it is refused and flagged,
+  code 12). A range that leaves time unchecked is still applied, and the gap is flagged on Lasna (code 11).
+- **When a range is sent.** The Worker grows the range minute by minute and sends it only when it touches a level,
+  when a newer position needs its own start, or every 4 hours while a position is open. Gaps and fallbacks are
+  visible on-chain, so the bridge can be lazy but it cannot be selective without leaving a trace.
+- **Source.** One-minute Binance klines, fetched by a Cloudflare Durable Object pinned to Europe (Binance answers
+  US data centers with HTTP 451). Kraken and Coinbase are fallbacks, and every `PriceRange` names its source.
+- **Bounds in the contract.** Ranges never overlap or rewind, span at least a minute, and cannot end in the future.
+
+## Measured, not claimed
+
+**Loop latency** (origin event, `react()` on Lasna, callback on the destination), from `tools/bench.py`, which
+records the three transaction hashes of every loop in [`bench/`](bench/):
+
+| Destination | Block time | Loops | p50 | p95 | max |
+|---|---|---|---|---|---|
+| Base Sepolia | 0.2 s | 16 | 1.6 s | 2.2 s | 2.2 s |
+
+On Base Sepolia, with 200 ms blocks, the full loop through Reactive Omni lands in 5 to 11 blocks. Once a range that
+touches a level reaches the chain, the close follows in about two seconds, with no keeper bot. The range itself
+reaches the chain within a minute or two of the touch: the Worker runs every minute and uses closed one-minute
+candles.
+
+**Cost of one position:** four reactive transactions (verdict, open confirmed, range at a level, close confirmed)
+and two callbacks (open, close), asserted by a test. Measured on Lasna: about 0.0122 lREACT per reactive
+transaction (about 122k gas at 100 gwei). Between touches, a symbol with open positions costs one range every 4
+hours, so the cost follows the positions and the market, not the clock. The v1 price rule cost about 2.3 lREACT a
+day.
+
+## Same result as the ledger
+
+The vault applies the ledger's paper rules: entry at the verdict's entry, exit at the stop or the target (the stop
+first if one range touches both), result `(exit - entry) * direction * size`, in 8-decimal fixed point. A test
+replays dossier 841 and gets exactly the ledger's numbers: **+200.00000007** at the target, **-99.9999979** at the
+stop, including a wick to the target that closes back inside the range.
+
+One difference is by design: the ledger checks hourly candles and the vault checks minute candles. If both levels
+are touched inside the same hour, the ledger counts the stop; the vault knows which minute came first.
+
+## Safety rules, in the contracts
+
+- Callbacks are accepted only from the Reactive callback proxy **and** only on behalf of our reactive contract.
+- Verdicts come from one publisher, in strictly increasing sequence, with the stop and target on the right sides.
+- `react()` accepts logs only from the board, the feed and the vault, on the expected chain.
+- Prices come from one reporter, as well-formed ranges that never overlap or rewind; each names its source.
+- Pausing blocks new positions only; a close always goes through, so a pause can never trap a position.
+- At most eight live positions per symbol, which bounds the loop a range runs inside `react()`.
+- The vault reports business problems as events instead of reverting, so the reactive contract always learns the
+  outcome and never keeps a ghost position.
+- Unspent test funds can be withdrawn by the owner; debt can be covered by anyone.
+
+## Testing an Omni loop without a network
+
+The official test library is not migrated to Omni yet, so [`test/LoopSim.sol`](test/LoopSim.sol) stands in for the
+network inside Foundry: it records subscriptions, delivers subscribed events to `react()`, and delivers callbacks
+through the proxy with the first argument set to the reactive contract, the way the network does, until the loop
+settles. It also remembers every log, so a test can assert that a flag was raised. Any Omni project can copy it.
+
+## Reproduce
+
+```bash
+git clone --recurse-submodules https://github.com/AndriyAmaro/tally-reactive && cd tally-reactive
+forge test                                          # 35 tests, the full loop included
+python3 tools/trace.py 842                          # one verdict through both chains, from public RPCs
+python3 tools/trace.py 841 --deployment base_sepolia-v1   # the first loop, on the retired deployment
+python3 tools/bench.py --net base_sepolia --pings 20     # needs the testnet key: sends pings
+(cd services/bridge-worker && npm ci && npm test)   # the bridge's pure helpers
 ```
 
-### Format
+Deploy your own: `script/deploy.sh` (board, feed and vault on Base Sepolia, the reactive contract on Lasna, then the
+vault wired in). The key is read from a file outside the repository and never printed.
 
-```shell
-$ forge fmt
-```
+## How it fits the three tracks
 
-### Gas Snapshots
+- **Reactive Meets AI**: the decisions come from open-weight models (bull, bear, judge, checker), sealed with their
+  receipts; the reactive contract acts on them, and each execution points back to the dossier.
+- **Every Second Counts**: a stop or target closes about two seconds after the range reaches Base Sepolia,
+  measured loop by loop, and no touch is lost between reports.
+- **Set It and Forget It**: it runs by itself. The agent seals verdicts three times a day, the Worker carries them
+  and the ranges every minute, and the reactive contract does the rest. Every 10 minutes the Worker also covers any
+  debt and refills the reactive contract (lREACT) and the vault (ETH) from the testnet wallet when they run low, so
+  a contract never stops being served for lack of funds, the failure that stopped v1 for a night.
 
-```shell
-$ forge snapshot
-```
+## Repository map
 
-### Anvil
+| Path | What it is |
+|---|---|
+| `src/TallyReactive.sol` | the reactive contract on Lasna: opens, closes, confirms, tracks price coverage |
+| `src/PaperVault.sol` | the callback contract: paper positions with the ledger's rules |
+| `src/VerdictBoard.sol`, `src/PriceFeed.sol` | where verdicts and price ranges enter the destination chain |
+| `src/Verdicts.sol` | the shared rules: levels, the candle rule, result |
+| `src/probe/` | the latency probe (ping, react, pong) |
+| `test/` | Foundry tests and the loop simulator |
+| `services/bridge-worker/` | the Cloudflare Worker that runs the bridge every minute, and the Binance relay |
+| `tools/` | `bench.py` (latency), `trace.py` (one verdict, both chains), `deploy_blocks.py` (deployment blocks) |
+| `deployments/`, `bench/` | public addresses (v2 and the retired v1) and measured loops |
 
-```shell
-$ anvil
-```
+## Disclosure
 
-### Deploy
+Built by Andri Amaro with the help of an AI coding agent. Tally Desk, the decision source, is an earlier project used
+as a dependency, which the rules allow; everything in this repository was written during the buildathon.
 
-```shell
-$ forge script script/Counter.s.sol:CounterScript --rpc-url <your_rpc_url> --private-key <your_private_key>
-```
-
-### Cast
-
-```shell
-$ cast <subcommand>
-```
-
-### Help
-
-```shell
-$ forge --help
-$ anvil --help
-$ cast --help
-```
+License: MIT.

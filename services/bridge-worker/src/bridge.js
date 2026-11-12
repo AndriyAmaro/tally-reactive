@@ -90,9 +90,12 @@ export function hit(side, low, high, stop, target) {
  * candles start late, the range starts with them, so the gap is visible on-chain instead of hidden; if they stop early
  * (a source caps a request at 1000 candles, about 16 hours), the range ends with them and the next run goes on.
  *
+ * A fast range ends mid-minute, so the next range can start mid-minute: `head` holds the one-second candles from
+ * there to the next whole minute, which the one-minute candles do not cover on their own.
+ *
  * positions: open positions as { side, coveredUntil, stop, target } (times in seconds, prices 8-decimal BigInt).
  */
-export function planRange({ feedCoveredUntil, positions, candles, nowS }) {
+export function planRange({ feedCoveredUntil, positions, candles, head = [], nowS }) {
   if (positions.length === 0) return null;
   const starts = [...new Set(positions.map((p) => p.coveredUntil))].sort((a, b) => a - b);
   const from = Math.max(feedCoveredUntil, starts[0]);
@@ -104,7 +107,7 @@ export function planRange({ feedCoveredUntil, positions, candles, nowS }) {
   const start = window[0].t > from + 2 * MINUTE ? window[0].t : from;
   const reach = Math.min(to, window.at(-1).t + MINUTE); // never claim time the candles do not reach
   let low = window[0].l, high = window[0].h;
-  for (const c of window) {
+  for (const c of [...head.filter((k) => k.t >= from && k.t < window[0].t), ...window]) {
     if (c.l < low) low = c.l;
     if (c.h > high) high = c.h;
   }

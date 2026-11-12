@@ -236,7 +236,14 @@ async function reportRanges(env, c, log, nowS) {
     const from = Math.max(feedCoveredUntil, Math.min(...positions.map((p) => p.coveredUntil)));
     if (nowS - from < 2 * MINUTE) continue; // not one closed minute yet
     const { candles, source } = await marketCandles(env, symbol, from, nowS);
-    const plan = planRange({ feedCoveredUntil, positions, candles, nowS });
+    // after a fast range the coverage ends mid-minute: Binance's one-second candles fill it to the next minute; other
+    // sources have none, so the range starts at the minute and the reactive contract flags the gap (code 11)
+    const minute = Math.ceil(from / MINUTE) * MINUTE;
+    const head = minute > from && source === "binance"
+      ? CANDLE_SOURCES[0].read(await (await relayed(env, binanceKlines(symbol, "1s", from, minute))).json())
+      : [];
+    const covered = minute > from && source !== "binance" ? Math.max(feedCoveredUntil, minute) : feedCoveredUntil;
+    const plan = planRange({ feedCoveredUntil: covered, positions, candles, head, nowS });
     if (!plan) {
       const last = candles.at(-1);
       if (source === "binance" && last && (nearLevel(positions, last.l) || nearLevel(positions, last.h))) {

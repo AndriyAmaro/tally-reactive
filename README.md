@@ -121,6 +121,30 @@ missed it.
 - **Source.** Binance klines, fetched by a Cloudflare Durable Object pinned to Europe (Binance answers US data
   centers with HTTP 451). Kraken and Coinbase are fallbacks, and every `PriceRange` names its source.
 - **Bounds in the contract.** Ranges never overlap or rewind, span at least a minute, and cannot end in the future.
+- **A range that starts mid-minute.** A fast range ends at a second, so the next range can start mid-minute; the
+  Worker fills those seconds from Binance's one-second candles. A fallback source has no such candles, so its range
+  starts at the next minute and the reactive contract flags the gap (code 11).
+
+### Don't trust the bridge: audit every range
+
+The Worker is the one part of the loop that is not a contract, so every range it sends can be checked against the
+exchange. `python3 tools/audit_ranges.py` reads each `PriceRange` from the feed's events on Base Sepolia, rebuilds its
+window from Binance's public candles with the same rule (whole minutes from 1m candles, partial minutes from 1s
+candles) and compares the low, the high and the close to the 8th decimal. Standard library and public endpoints
+only, no key:
+
+```
+symbol   from (UTC)     to (UTC)       source   result
+SOLUSDT  11-12 02:56:00 11-12 06:57:00 binance  matches (low 82.5, high 83.55, close 82.59)
+SOLUSDT  11-12 06:57:00 11-12 10:57:00 binance  matches (low 82.58, high 83.5, close 82.97)
+BTCUSDT  11-12 08:31:00 11-12 12:31:00 binance  matches (low 72734.71, high 73631.64, close 72881.22)
+BTCUSDT  11-12 12:31:00 11-12 13:09:49 binance  matches (low 72446.2, high 73029.94, close 72446.2)
+SOLUSDT  11-12 10:57:00 11-12 13:10:09 binance  matches (low 80.82, high 83.07, close 80.85)
+
+5 ranges, 0 differ from Binance
+```
+
+A bridge that invented a touch, hid one, or shifted a window would show up here as a difference.
 
 ## Measured, not claimed
 
@@ -180,8 +204,9 @@ git clone --recurse-submodules https://github.com/AndriyAmaro/tally-reactive && 
 forge test                                          # 36 tests, the full loop included
 python3 tools/trace.py 842                          # one verdict through both chains, from public RPCs
 python3 tools/trace.py 841 --deployment base_sepolia-v1   # the first loop, on the retired deployment
+python3 tools/audit_ranges.py                       # every on-chain price range against Binance's candles
 python3 tools/bench.py --net base_sepolia --pings 20     # needs the testnet key: sends pings
-(cd services/bridge-worker && npm ci && npm test)   # the bridge's pure helpers
+(cd services/bridge-worker && npm ci && npm test)   # the bridge's pure helpers (23 tests)
 ```
 
 Deploy your own: `script/deploy.sh` (board, feed and vault on Base Sepolia, the reactive contract on Lasna, then the
@@ -223,7 +248,7 @@ ranges. In the Worker, `pendingDossiers` and `publishArgs` are the only code tha
 | `src/probe/` | the latency probe (ping, react, pong) |
 | `test/` | Foundry tests and the loop simulator |
 | `services/bridge-worker/` | the Cloudflare Worker: the bridge every minute, the Binance relay, the proof journal and page |
-| `tools/` | `bench.py` (latency), `trace.py` (one verdict, both chains), `deploy_blocks.py` (deployment blocks) |
+| `tools/` | `bench.py` (latency), `trace.py` (one verdict, both chains), `audit_ranges.py` (every range against Binance), `deploy_blocks.py` (deployment blocks) |
 | `deployments/`, `bench/` | public addresses (v2 and the retired v1) and measured loops |
 
 ## Disclosure

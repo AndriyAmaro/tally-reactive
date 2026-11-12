@@ -84,6 +84,16 @@ test("planRange ends a range where a newer position starts, so the two never sha
   assert.deepEqual([after.from, after.to, after.why], [T + 600, T + 960, "touch"]);
 });
 
+test("planRange starting mid-minute after a fast range covers the seconds to the next minute from one-second candles", () => {
+  const from = T + 600 + 37; // a fast range closed another position at T + 600 + 37
+  const position = { ...short841, coveredUntil: T };
+  const quiet = planRange({ feedCoveredUntil: from, positions: [position], candles: minutes(T + 660, 5), nowS: T + 960 });
+  assert.equal(quiet, null); // nothing touched, nothing to send yet
+  const head = [{ t: from + 5, l: 203600000000n, h: 205500000000n, c: 205000000000n }]; // the wick is in the head only
+  const plan = planRange({ feedCoveredUntil: from, positions: [position], candles: minutes(T + 660, 5), head, nowS: T + 960 });
+  assert.deepEqual([plan.from, plan.to, plan.low, plan.why], [from, T + 960, 203600000000n, "touch"]);
+});
+
 test("planRange ends a range where the candles end, when a source caps its answer", () => {
   const capped = [...minutes(T, 999), { t: T + 999 * 60, l: 203000000000n, h: 205000000000n, c: 204000000000n }]; // 1000 candles
   const plan = planRange({ feedCoveredUntil: T, positions: [short841], candles: capped, nowS: T + 1200 * 60 });

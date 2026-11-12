@@ -221,16 +221,33 @@ dossierHash)` once per decision, with a strictly increasing `seq`, an action (0 
 side of the entry; the reactive contract applies the risk rules, opens the position and closes it on the price
 ranges. In the Worker, `pendingDossiers` and `publishArgs` are the only code that reads Tally Desk's ledger.
 
+## Why this needs Reactive Omni
+
+- **The key that reports prices cannot close a position.** The Worker's testnet key posts sealed verdicts and price
+  ranges; as the contracts' owner it can also pause new opens (never a close) and withdraw unused gas money. It
+  cannot open or close a position: the vault does that only on a callback from the Reactive proxy on behalf of
+  `TallyReactive`, and that contract decides by the ledger's own rule. A keeper bot doing the same job
+  would hold a key that picks outcomes; here the reporter's every input is public and auditable
+  (`tools/audit_ranges.py`), and the decision is code on Lasna.
+- **Fast enough to act on a market.** Omni runs `react()` about a second after the origin event, with instant
+  finality, so the full loop on Base Sepolia lands in 5 to 11 blocks (p50 1.6 s). On the first two real touches,
+  the positions closed 5 and 8 seconds after Binance first traded at the level, and most of that was the time to see
+  the trade, not the chain.
+- **Driven by events, with no polling.** Verdicts, ranges and the vault's own confirmations are events; the reactive
+  contract keeps its view of each position in step with the vault from them.
+
 ## How it fits the three tracks
 
+- **Every Second Counts** (this entry's track): a stop or target closes about two seconds after the range reaches
+  Base Sepolia, measured loop by loop; near a level, the fast watch puts that range on-chain seconds after Binance
+  trades at the level (5 and 8 seconds from the trade to the closed position on the first two touches); and no
+  touch is lost between reports, because a range holds every price in its window, which anyone can audit against
+  Binance.
 - **Reactive Meets AI**: the decisions come from open-weight models (bull and bear analysts, a checker, a judge;
   24 model calls by 6 models for dossier 842, $0.049), sealed with their receipts; the reactive contract acts on
   them, and each execution points back to the dossier. The proof page shows each side's case and the rulings, and
   recomputes the dossier's hash (SHA-256 of RFC 8785 canonical JSON) in the visitor's browser to match it with the
   hash in the verdict's transaction.
-- **Every Second Counts**: a stop or target closes about two seconds after the range reaches Base Sepolia,
-  measured loop by loop; near a level, the fast watch puts that range on-chain seconds after Binance trades at the
-  level; and no touch is lost between reports, because a range holds every price in its window.
 - **Set It and Forget It**: it runs by itself. The agent seals verdicts three times a day, the Worker carries them
   and the ranges every minute, and the reactive contract does the rest. Every 10 minutes the Worker also covers any
   debt and refills the reactive contract (lREACT) and the vault (ETH) from the testnet wallet when they run low, so

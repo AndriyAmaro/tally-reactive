@@ -16,6 +16,8 @@ contract TallyLoopTest is LoopSim {
     bytes32 constant ETH = "ETHUSDT";
     bytes32 constant BTC = "BTCUSDT";
     bytes32 constant DOSSIER = keccak256("dossier 841");
+    uint256 constant T0 = 1_800_000_000; // a whole minute
+    bytes32 constant BINANCE = "binance";
 
     // Dossier 841 of the Tally Desk ledger: SHORT ETHUSDT, 8-decimal fixed point.
     uint256 constant ENTRY_841 = 208375000000;
@@ -29,6 +31,7 @@ contract TallyLoopTest is LoopSim {
     PaperVault vault;
 
     function setUp() public {
+        vm.warp(T0);
         _installSystem();
         board = new VerdictBoard(address(this));
         feed = new PriceFeed(address(this));
@@ -47,8 +50,30 @@ contract TallyLoopTest is LoopSim {
         board.publish(seq, symbol, Verdicts.LONG, 100e8, 95e8, 110e8, 2e8, bytes32(seq));
     }
 
+    /// @dev Reports the next one-minute range of `symbol`, right where the last one ended, and runs the loop.
+    function _range(bytes32 symbol, uint256 low, uint256 high) internal {
+        uint256 from = feed.coveredUntil(symbol);
+        if (from == 0) from = block.timestamp;
+        _rangeAt(symbol, low, high, from, from + 60);
+    }
+
+    function _rangeAt(bytes32 symbol, uint256 low, uint256 high, uint256 from, uint256 to) internal {
+        if (block.timestamp < to) vm.warp(to);
+        feed.report(symbol, low, high, (low + high) / 2, from, to, BINANCE);
+        _settle();
+    }
+
     function _state(uint256 seq) internal view returns (TallyReactive.State state) {
-        (,, state,,) = reactive.positions(seq);
+        (,, state,,,) = reactive.positions(seq);
+    }
+
+    function _covered(uint256 seq) internal view returns (uint64 coveredUntil) {
+        (,,, coveredUntil,,) = reactive.positions(seq);
+    }
+
+    function _decided(uint256 seq, bytes32 symbol, uint8 what) internal view returns (bool) {
+        bytes32 topic = keccak256("Decided(uint256,bytes32,uint8,uint256)");
+        return _saw(address(reactive), [topic, bytes32(seq), symbol, bytes32(uint256(what))]);
     }
 
     // ---------------------------------------------------------------- the whole loop
@@ -65,11 +90,12 @@ contract TallyLoopTest is LoopSim {
 
     function test_topics_match_the_events_the_contracts_emit() public {
         board.publish(1, ETH, Verdicts.WATCH, 0, 0, 0, 0, DOSSIER);
-        feed.report(ETH, 2000e8, 1);
-        assertEq(uint256(vm.getRecordedLogs()[0].topics[0]), reactive.VERDICT_TOPIC());
+        feed.report(ETH, 2000e8, 2000e8, 2000e8, T0, T0 + 60, BINANCE);
+        assertEq(uint256(vm.getRecordedLogs()[1].topics[0]), reactive.PRICE_TOPIC());
         _long(2, BTC);
         _settle();
         assertEq(vault.openedCount(), 1, "PositionOpened topic must match for the open to be confirmed");
+        assertEq(uint8(_state(2)), uint8(TallyReactive.State.Open));
     }
 
     function test_a_short_verdict_opens_a_position_that_the_vault_confirms() public {
@@ -81,13 +107,13 @@ contract TallyLoopTest is LoopSim {
         assertEq(entry, ENTRY_841);
         assertEq(size, SIZE_841);
         assertEq(uint8(_state(841)), uint8(TallyReactive.State.Open));
+        assertEq(_covered(841), T0, "coverage starts at the open's minute");
         assertEq(reactive.live(ETH).length, 1);
     }
 
-    function test_the_target_closes_with_the_same_result_as_the_ledger() public {
+    function test_a_wick_to_the_target_closes_with_the_same_result_as_the_ledger() public {
         _short841();
-        feed.report(ETH, 203600000000, 2);
-        _settle();
+        _range(ETH, 203600000000, 206000000000); // the minute closes back above the target: the low touched it
         assertEq(vault.closedCount(), 1);
         assertEq(vault.realizedPnl(), 20000000007); // ledger: (2083.75 - 2036.939287) * 4.27252625 = 200.00000007
         assertEq(uint8(_state(841)), uint8(TallyReactive.State.None));
@@ -96,26 +122,61 @@ contract TallyLoopTest is LoopSim {
 
     function test_the_stop_closes_with_the_same_result_as_the_ledger() public {
         _short841();
-        feed.report(ETH, 211000000000, 2);
-        _settle();
+        _range(ETH, 207000000000, 211000000000);
         assertEq(vault.realizedPnl(), -9999999790); // ledger: (2083.75 - 2107.155356) * 4.27252625 = -99.9999979
     }
 
-    function test_a_long_closes_at_its_stop_when_the_price_falls_through_it() public {
+    function test_a_range_that_touches_both_levels_closes_at_the_stop_like_the_ledger() public {
+        _short841();
+        _range(ETH, 203000000000, 211000000000);
+        assertEq(vault.realizedPnl(), -9999999790);
+    }
+
+    function test_a_long_closes_at_its_stop_when_the_low_falls_through_it() public {
         _long(7, BTC);
         _settle();
-        feed.report(BTC, 94e8, 3);
-        _settle();
+        _range(BTC, 94e8, 99e8);
         assertEq(vault.realizedPnl(), -10e8); // (95 - 100) * 2
     }
 
-    function test_a_price_between_the_levels_changes_nothing() public {
+    function test_a_range_between_the_levels_changes_nothing_but_the_coverage() public {
         _short841();
         uint256 before = callbacksDelivered;
-        feed.report(ETH, 207000000000, 2);
-        _settle();
+        _range(ETH, 206000000000, 207000000000);
         assertEq(callbacksDelivered, before);
         assertEq(uint8(_state(841)), uint8(TallyReactive.State.Open));
+        assertEq(_covered(841), T0 + 60);
+    }
+
+    function test_a_price_from_before_the_open_can_never_close_the_position() public {
+        vm.warp(T0 + 290);
+        _short841(); // opened at T0 + 290: covered from T0 + 300, the next whole minute
+        assertEq(_covered(841), T0 + 300);
+        _rangeAt(ETH, 203000000000, 207000000000, T0, T0 + 600); // touches the target, but starts before the open
+        assertEq(vault.closedCount(), 0);
+        assertEq(uint8(_state(841)), uint8(TallyReactive.State.Open));
+        assertEq(_covered(841), T0 + 300);
+        assertTrue(_decided(841, ETH, reactive.SKIP_RANGE_BEFORE_OPEN()));
+    }
+
+    function test_the_bridge_splits_ranges_at_an_open_and_only_the_part_after_counts() public {
+        vm.warp(T0 + 290);
+        _short841();
+        _rangeAt(ETH, 203000000000, 207000000000, T0, T0 + 300); // ends where the coverage starts: ignored quietly
+        assertEq(uint8(_state(841)), uint8(TallyReactive.State.Open));
+        assertFalse(_decided(841, ETH, reactive.SKIP_RANGE_BEFORE_OPEN()));
+        _range(ETH, 203600000000, 206000000000); // T0 + 300 to T0 + 360: counts
+        assertEq(vault.realizedPnl(), 20000000007);
+        assertFalse(_decided(841, ETH, reactive.GAP_IN_COVERAGE()));
+    }
+
+    function test_a_gap_in_coverage_is_flagged_on_chain_and_the_range_still_counts() public {
+        _short841();
+        _rangeAt(ETH, 206000000000, 207000000000, T0 + 600, T0 + 660); // ten minutes nobody reported
+        assertTrue(_decided(841, ETH, reactive.GAP_IN_COVERAGE()));
+        assertEq(_covered(841), T0 + 660);
+        _range(ETH, 203600000000, 206000000000);
+        assertEq(vault.closedCount(), 1);
     }
 
     function test_watch_and_flat_verdicts_open_nothing() public {
@@ -133,8 +194,7 @@ contract TallyLoopTest is LoopSim {
         _long(2, BTC);
         _settle();
         assertEq(vault.openedCount(), 1, "paused: the second verdict must not open");
-        feed.report(BTC, 111e8, 4);
-        _settle();
+        _range(BTC, 100e8, 111e8);
         assertEq(vault.closedCount(), 1, "paused: the open position must still close at its target");
         assertEq(vault.realizedPnl(), 20e8);
     }
@@ -148,9 +208,8 @@ contract TallyLoopTest is LoopSim {
     function test_one_position_costs_four_reactive_transactions_and_two_callbacks() public {
         _long(1, BTC);
         _settle();
-        feed.report(BTC, 111e8, 5);
-        _settle();
-        assertEq(reactsDelivered, 4); // verdict, opened, price, closed
+        _range(BTC, 100e8, 111e8);
+        assertEq(reactsDelivered, 4); // verdict, opened, range, closed
         assertEq(callbacksDelivered, 2); // open, close
     }
 
@@ -244,15 +303,25 @@ contract TallyLoopTest is LoopSim {
         board.publish(1, ETH, Verdicts.LONG, 100e8, 95e8, 110e8, 0, DOSSIER); // no size
     }
 
-    function test_the_feed_ignores_small_moves_until_the_heartbeat() public {
-        feed.report(ETH, 2000e8, 1);
-        vm.expectRevert(abi.encodeWithSelector(PriceFeed.MoveTooSmall.selector, 2000e8, 2003e8));
-        feed.report(ETH, 2003e8, 2); // 0.15%
-        feed.report(ETH, 2004e8, 3); // 0.20%: accepted
-        vm.warp(block.timestamp + feed.HEARTBEAT());
-        feed.report(ETH, 2004e8 + 1, 4); // stale: any move is accepted
+    function test_the_feed_takes_well_formed_ranges_that_never_overlap() public {
+        feed.report(ETH, 1999e8, 2001e8, 2000e8, T0 - 60, T0, BINANCE);
+        assertEq(feed.priceOf(ETH), 2000e8);
+        assertEq(feed.coveredUntil(ETH), T0);
+        vm.expectRevert(abi.encodeWithSelector(PriceFeed.Overlap.selector, T0, T0 - 30));
+        feed.report(ETH, 1999e8, 2001e8, 2000e8, T0 - 30, T0 + 30, BINANCE); // rewinds into the last range
+        vm.expectRevert(PriceFeed.BadRange.selector);
+        feed.report(ETH, 2001e8, 1999e8, 2000e8, T0, T0 + 60, BINANCE); // low above high
+        vm.expectRevert(PriceFeed.BadRange.selector);
+        feed.report(ETH, 1999e8, 2001e8, 2002e8, T0, T0 + 60, BINANCE); // close outside the range
+        vm.expectRevert(PriceFeed.BadRange.selector);
+        feed.report(ETH, 0, 2001e8, 2000e8, T0, T0 + 60, BINANCE); // no price
+        vm.expectRevert(PriceFeed.BadRange.selector);
+        feed.report(ETH, 1999e8, 2001e8, 2000e8, T0, T0 + 59, BINANCE); // shorter than a minute
+        vm.expectRevert(PriceFeed.BadRange.selector);
+        feed.report(ETH, 1999e8, 2001e8, 2000e8, T0, T0 + 181, BINANCE); // ends in the future, beyond the clock skew
+        feed.report(ETH, 1999e8, 2001e8, 2000e8, T0 + 60, T0 + 120, BINANCE); // a gap is allowed: the reactive flags it
         vm.prank(makeAddr("stranger"));
         vm.expectRevert(PriceFeed.NotReporter.selector);
-        feed.report(ETH, 1, 5);
+        feed.report(ETH, 1, 1, 1, T0 + 120, T0 + 180, BINANCE);
     }
 }

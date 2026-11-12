@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Trace one verdict through the whole loop, on both chains, from public RPC data only.
 
-  python3 tools/trace.py 841            human-readable steps with explorer links
-  python3 tools/trace.py 841 --json     the same as JSON (used by the proof page)
+  python3 tools/trace.py 842                                  human-readable steps with explorer links
+  python3 tools/trace.py 842 --json                           the same as JSON (used by the proof page)
+  python3 tools/trace.py 841 --deployment base_sepolia-v1     a verdict of the first (retired) deployment
 
 Steps: VerdictSealed on the board (Base Sepolia) -> Decided on TallyReactive (Lasna, one per react) ->
 PositionOpened / PositionClosed / OpenRejected / CloseIgnored on the vault (Base Sepolia). Each line carries the
@@ -20,11 +21,13 @@ RPC = {"base_sepolia": "https://base-sepolia-rpc.publicnode.com", "lasna": "http
 EXPLORER = {"base_sepolia": "https://sepolia.basescan.org/tx/", "lasna": "https://lasna.reactscan.net/tx/"}
 BLOCK_S = {"base_sepolia": 0.2, "lasna": 1.0}
 WHAT = {1: "open requested", 2: "close at stop", 3: "close at target", 4: "skipped: not a position", 5: "skipped: paused",
-        6: "skipped: full", 7: "skipped: duplicate", 8: "skipped: no vault", 9: "open confirmed", 10: "finished"}
+        6: "skipped: full", 7: "skipped: duplicate", 8: "skipped: no vault", 9: "open confirmed", 10: "finished",
+        11: "gap in price coverage flagged", 12: "skipped: price range from before the open"}
 EVENTS = {
     "VerdictSealed(uint256,bytes32,uint8,uint256,uint256,uint256,uint256,bytes32)": "verdict sealed",
     "Decided(uint256,bytes32,uint8,uint256)": "decided",
-    "PositionOpened(uint256,bytes32,uint8,uint256,uint256,uint256,bytes32,uint256,uint256)": "position opened",
+    "PositionOpened(uint256,bytes32,uint8,uint256,uint256,uint256,bytes32,uint256,uint256,uint256)": "position opened",
+    "PositionOpened(uint256,bytes32,uint8,uint256,uint256,uint256,bytes32,uint256,uint256)": "position opened",  # v1
     "OpenRejected(uint256,bytes32,uint8)": "open rejected",
     "PositionClosed(uint256,bytes32,uint8,uint256,uint256,int256,uint256,uint256)": "position closed",
     "CloseIgnored(uint256,bytes32)": "close ignored",
@@ -60,8 +63,9 @@ def logs(net: str, address: str, seq: int, from_block: int) -> list[dict]:
     return out
 
 
-def trace(seq: int, net: str = "base_sepolia") -> list[dict]:
-    dep = json.loads((ROOT / f"deployments/{net}.json").read_text())
+def trace(seq: int, deployment: str = "base_sepolia") -> list[dict]:
+    dep = json.loads((ROOT / f"deployments/{deployment}.json").read_text())
+    net = dep["chain"]
     since = {net: int(dep.get("from_block", 0)), "lasna": int(dep.get("lasna_from_block", 0))}
     steps = []
     for chain, address in ((net, dep["board"]), ("lasna", dep["reactive"]), (net, dep["vault"])):
@@ -72,7 +76,7 @@ def trace(seq: int, net: str = "base_sepolia") -> list[dict]:
             if name == "decided":
                 step["what"] = WHAT.get(int(lg["topics"][3], 16), "?")
             elif name == "position opened":
-                step["loop_blocks"] = w[-1] - w[-2]
+                step["loop_blocks"] = w[6] - w[5]  # openedBlock - verdictBlock, in both versions of the event
             elif name == "position closed":
                 step["loop_blocks"] = w[-1] - w[-2]
                 step["pnl"] = (w[3] - (1 << 256) if w[3] >> 255 else w[3]) / 1e8
@@ -86,8 +90,9 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("seq", type=int)
     ap.add_argument("--json", action="store_true")
+    ap.add_argument("--deployment", default="base_sepolia", help="a file name in deployments/, without .json")
     args = ap.parse_args()
-    steps = trace(args.seq)
+    steps = trace(args.seq, args.deployment)
     if args.json:
         print(json.dumps({"seq": args.seq, "steps": steps}, indent=1))
         return

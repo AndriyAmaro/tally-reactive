@@ -31,7 +31,8 @@ contract PaperVault is AbstractCallback {
         uint256 size,
         bytes32 dossierHash,
         uint256 verdictBlock,
-        uint256 openedBlock
+        uint256 openedBlock,
+        uint256 openedAt
     );
     event OpenRejected(uint256 indexed seq, bytes32 indexed symbol, uint8 reason);
     event PositionClosed(
@@ -87,7 +88,9 @@ contract PaperVault is AbstractCallback {
         }
         positions[seq] = Position(symbol, side, false, entry, stop, target, size);
         openedCount++;
-        emit PositionOpened(seq, symbol, side, entry, feed.priceOf(symbol), size, dossierHash, verdictBlock, block.number);
+        emit PositionOpened(
+            seq, symbol, side, entry, feed.priceOf(symbol), size, dossierHash, verdictBlock, block.number, block.timestamp
+        );
     }
 
     function close(address reactive_, uint256 seq, uint8 reason, uint256 triggerPrice, uint256 triggerBlock)

@@ -1,20 +1,38 @@
 // Cloudflare Worker: the off-chain half of the loop, every minute.
 //   - every 5 minutes: publish any sealed Tally Desk verdict the VerdictBoard has not seen;
-//   - every minute: report the price of each symbol the reactive contract still follows, after a 0.20% move.
-// It decides nothing: opening and closing are decided on-chain by TallyReactive on Reactive Lasna.
+//   - every minute: for each symbol with an open position, build the price range (low, high, close) of the minutes
+//     since the positions' coverage ended, from one-minute candles, and report it when it touches a level, when a
+//     newer position needs its own start, or every 4 hours.
+// It decides nothing: opening and closing are decided on-chain by TallyReactive on Reactive Lasna, from the ranges.
 // GET / returns a public status (no key, no secret), used by the proof page and for monitoring.
+import { DurableObject } from "cloudflare:workers";
 import { createPublicClient, createWalletClient, defineChain, http, parseAbi } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { baseSepolia } from "viem/chains";
-import { PRICE_SOURCES, SYMBOLS, dossiersFromTail, fixed8, publishArgs, shouldReport, symbol32 } from "./bridge.js";
+import { BINANCE_KLINES, CANDLE_SOURCES, MINUTE, OPEN, SYMBOLS, dossiersFromTail, planRange, publishArgs, symbol32 } from "./bridge.js";
+
+const USER_AGENT = "tally-reactive-bridge/1.0";
+
+/**
+ * Fetches Binance klines from a European data center: the Durable Object is created with a location hint and stays
+ * there, while cron runs may land in the US, where Binance answers 451. It relays Binance kline URLs and nothing else.
+ */
+export class BinanceRelay extends DurableObject {
+  async fetch(request) {
+    const target = new URL(request.url).searchParams.get("u") ?? "";
+    if (!target.startsWith(BINANCE_KLINES)) return new Response("only Binance klines", { status: 400 });
+    return fetch(target, { headers: { "User-Agent": USER_AGENT } });
+  }
+}
 
 const ABI = parseAbi([
   "function lastSeq() view returns (uint256)",
   "function publish(uint256,bytes32,uint8,uint256,uint256,uint256,uint256,bytes32)",
   "function priceOf(bytes32) view returns (uint256)",
-  "function updatedAt(bytes32) view returns (uint256)",
-  "function report(bytes32,uint256,uint256)",
+  "function coveredUntil(bytes32) view returns (uint256)",
+  "function report(bytes32,uint256,uint256,uint256,uint256,uint256,bytes32)",
   "function live(bytes32) view returns (uint256[])",
+  "function positions(uint256) view returns (bytes32,uint8,uint8,uint64,uint256,uint256)",
 ]);
 
 const lasna = defineChain({
@@ -34,21 +52,38 @@ function clients(env) {
 }
 
 async function getJson(url, init) {
-  const res = await fetch(url, { ...init, headers: { "User-Agent": "tally-reactive-bridge/1.0", ...(init?.headers ?? {}) } });
+  const res = await fetch(url, { ...init, headers: { "User-Agent": USER_AGENT, ...(init?.headers ?? {}) } });
   if (!res.ok && res.status !== 206) throw new Error(`${url}: HTTP ${res.status}`);
   return res;
 }
 
-async function marketPrice(symbol) {
+async function relayed(env, url) {
+  const relay = env.RELAY.get(env.RELAY.idFromName("binance"), { locationHint: "weur" });
+  const res = await relay.fetch(`https://relay/?u=${encodeURIComponent(url)}`);
+  if (!res.ok) throw new Error(`${url}: HTTP ${res.status}`);
+  return res;
+}
+
+async function marketCandles(env, symbol, from, to) {
   const failures = [];
-  for (const source of PRICE_SOURCES) {
+  for (const source of CANDLE_SOURCES) {
     try {
-      return { price: fixed8(source.read(await (await getJson(source.url(symbol))).json())), source: source.name };
+      const url = source.url(symbol, from, to);
+      const res = source.relay ? await relayed(env, url) : await getJson(url);
+      return { candles: source.read(await res.json()), source: source.name };
     } catch (err) {
       failures.push(`${source.name}: ${err.message}`);
     }
   }
-  throw new Error(`no price for ${symbol} (${failures.join("; ")})`);
+  throw new Error(`no candles for ${symbol} (${failures.join("; ")})`);
+}
+
+async function openPositions(env, c, key) {
+  const seqs = await c.reactive.readContract({ address: env.REACTIVE, abi: ABI, functionName: "live", args: [key] });
+  const rows = await Promise.all(
+    seqs.map((seq) => c.reactive.readContract({ address: env.REACTIVE, abi: ABI, functionName: "positions", args: [seq] })),
+  );
+  return rows.map(([, side, state, coveredUntil, stop, target], i) => ({ seq: seqs[i], side, state, coveredUntil: Number(coveredUntil), stop, target }));
 }
 
 async function pendingDossiers(env, last) {
@@ -70,20 +105,21 @@ async function publishVerdicts(env, c, log) {
   }
 }
 
-async function reportPrices(env, c, log, nowS) {
+async function reportRanges(env, c, log, nowS) {
   for (const symbol of SYMBOLS) {
     const key = symbol32(symbol);
-    const live = await c.reactive.readContract({ address: env.REACTIVE, abi: ABI, functionName: "live", args: [key] });
-    if (live.length === 0) continue; // no open position: a price would cost a reactive transaction for nothing
-    const { price, source } = await marketPrice(symbol);
-    const [last, updatedAt] = await Promise.all([
-      c.base.readContract({ address: env.FEED, abi: ABI, functionName: "priceOf", args: [key] }),
-      c.base.readContract({ address: env.FEED, abi: ABI, functionName: "updatedAt", args: [key] }),
-    ]);
-    if (!shouldReport(last, updatedAt, price, nowS)) continue;
-    const hash = await c.wallet.writeContract({ address: env.FEED, abi: ABI, functionName: "report", args: [key, price, nowS] });
+    const positions = (await openPositions(env, c, key)).filter((p) => p.state === OPEN);
+    if (positions.length === 0) continue; // nothing to close: a range would cost a reactive transaction for nothing
+    const feedCoveredUntil = Number(await c.base.readContract({ address: env.FEED, abi: ABI, functionName: "coveredUntil", args: [key] }));
+    const from = Math.max(feedCoveredUntil, Math.min(...positions.map((p) => p.coveredUntil)));
+    if (nowS - from < 2 * MINUTE) continue; // not one closed minute yet
+    const { candles, source } = await marketCandles(env, symbol, from, nowS);
+    const plan = planRange({ feedCoveredUntil, positions, candles, nowS });
+    if (!plan) continue;
+    const args = [key, plan.low, plan.high, plan.close, BigInt(plan.from), BigInt(plan.to), symbol32(source)];
+    const hash = await c.wallet.writeContract({ address: env.FEED, abi: ABI, functionName: "report", args });
     await c.base.waitForTransactionReceipt({ hash });
-    log.push(`price ${symbol} ${price} (${source}): ${hash}`);
+    log.push(`range ${symbol} ${plan.why} ${plan.from}-${plan.to} low ${plan.low} high ${plan.high} (${source}): ${hash}`);
   }
 }
 
@@ -92,7 +128,7 @@ async function run(env, when) {
   if (!c.wallet) throw new Error("PUBLISHER_KEY is not set");
   const log = [];
   if (when.getUTCMinutes() % 5 === 0) await publishVerdicts(env, c, log);
-  await reportPrices(env, c, log, BigInt(Math.floor(when.getTime() / 1000)));
+  await reportRanges(env, c, log, Math.floor(when.getTime() / 1000));
   console.log(log.length ? log.join("\n") : "nothing to carry");
 }
 
@@ -102,12 +138,16 @@ async function status(env) {
   const symbols = {};
   for (const symbol of SYMBOLS) {
     const key = symbol32(symbol);
-    const [price, updatedAt, live] = await Promise.all([
+    const [price, coveredUntil, positions] = await Promise.all([
       c.base.readContract({ address: env.FEED, abi: ABI, functionName: "priceOf", args: [key] }),
-      c.base.readContract({ address: env.FEED, abi: ABI, functionName: "updatedAt", args: [key] }),
-      c.reactive.readContract({ address: env.REACTIVE, abi: ABI, functionName: "live", args: [key] }),
+      c.base.readContract({ address: env.FEED, abi: ABI, functionName: "coveredUntil", args: [key] }),
+      openPositions(env, c, key),
     ]);
-    symbols[symbol] = { price: price.toString(), updatedAt: Number(updatedAt), livePositions: live.map(String) };
+    symbols[symbol] = {
+      lastClose: price.toString(),
+      coveredUntil: Number(coveredUntil),
+      positions: positions.map((p) => ({ seq: String(p.seq), state: p.state, coveredUntil: p.coveredUntil })),
+    };
   }
   return { board: env.BOARD, feed: env.FEED, reactive: env.REACTIVE, lastSeq: Number(lastSeq), symbols };
 }

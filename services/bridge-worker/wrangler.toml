@@ -8,11 +8,20 @@ workers_dev = true
 [triggers]
 crons = ["* * * * *"]
 
+# Binance klines are fetched by a Durable Object pinned to Europe (US data centers get HTTP 451 from Binance).
+[[durable_objects.bindings]]
+name = "RELAY"
+class_name = "BinanceRelay"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["BinanceRelay"]
+
 [vars]
-BOARD = "0x4Da9Eb1087ed30DFfAdE2dbD7B6fA0e4eE59CCA9"
-FEED = "0x3804fCF8dB384c4E44732b3D3826c86B5A2F1DA6"
-REACTIVE = "0xc9aC254f40055DB14b907Df608Ee6F8f8532242e"
+BOARD = "0x3bd9c1D3A048aAa726bAB7AAEc6ca7FC8cCb1594"
+FEED = "0xB69ADFC80f8Bf34c741E394be2d63625F11b4b86"
+REACTIVE = "0xD0520576dC13cF7c913563e18A84B521AE07251c"
 BASE_RPC = "https://sepolia.base.org"
 LASNA_RPC = "https://lasna-rpc.rnk.dev/"
 LEDGER_BASE = "https://raw.githubusercontent.com/AndriyAmaro/tally-desk/otari/ledger/"
-FIRST_SEQ = "841"
+FIRST_SEQ = "842"

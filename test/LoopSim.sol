@@ -65,6 +65,13 @@ abstract contract LoopSim is Test {
     uint256 internal reactsDelivered;
     uint256 internal callbacksDelivered;
 
+    struct Seen {
+        address emitter;
+        bytes32[4] topics;
+    }
+
+    Seen[] internal seen; // every log the loop went through, so a test can ask whether an event happened
+
     function _installSystem() internal {
         vm.etch(SYSTEM, address(new SystemStub()).code);
         vm.recordLogs();
@@ -81,6 +88,7 @@ abstract contract LoopSim is Test {
             uint256 reacted;
             for (uint256 i; i < logs.length; ++i) {
                 if (logs[i].topics.length == 0) continue;
+                _remember(logs[i]);
                 if (!_system().isSubscribed(CHAIN, logs[i].emitter, uint256(logs[i].topics[0]))) continue;
                 vm.prank(SYSTEM);
                 simReactive.react(_record(logs[i]));
@@ -100,6 +108,23 @@ abstract contract LoopSim is Test {
             if (reacted == 0 && calls.length == 0) return;
         }
         revert("loop did not settle in 16 rounds");
+    }
+
+    function _remember(Vm.Log memory l) internal {
+        Seen storage s = seen.push();
+        s.emitter = l.emitter;
+        for (uint256 j; j < l.topics.length && j < 4; ++j) s.topics[j] = l.topics[j];
+    }
+
+    function _saw(address emitter, bytes32[4] memory topics) internal view returns (bool) {
+        for (uint256 i; i < seen.length; ++i) {
+            Seen storage s = seen[i];
+            if (s.emitter != emitter) continue;
+            bool same = true;
+            for (uint256 j; j < 4; ++j) same = same && s.topics[j] == topics[j];
+            if (same) return true;
+        }
+        return false;
     }
 
     function _record(Vm.Log memory l) internal view returns (IReactive.LogRecord memory r) {

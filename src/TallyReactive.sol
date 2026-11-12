@@ -8,7 +8,7 @@ import { Verdicts } from "./Verdicts.sol";
 /// @title TallyReactive
 /// @notice Lives on Reactive Lasna and runs the whole loop with no server:
 ///         - a sealed LONG or SHORT verdict on the board opens a paper position in the vault;
-///         - a price update that reaches a position's stop or target closes it, at the speed of the chain;
+///         - a price range that touches a position's stop or target closes it, with the ledger's candle rule;
 ///         - the vault's own events confirm every open and close, so this contract's view never drifts from it.
 ///         Pausing stops new positions only: closes keep working, so a pause can never trap a position.
 contract TallyReactive is AbstractReactive {
@@ -18,6 +18,7 @@ contract TallyReactive is AbstractReactive {
         bytes32 symbol;
         uint8 side;
         State state;
+        uint64 coveredUntil; // every price before this time has been checked against the levels
         uint256 stop;
         uint256 target;
     }
@@ -33,6 +34,8 @@ contract TallyReactive is AbstractReactive {
     uint8 public constant SKIP_NO_VAULT = 8;
     uint8 public constant CONFIRMED_OPEN = 9;
     uint8 public constant FINISHED = 10;
+    uint8 public constant GAP_IN_COVERAGE = 11; // a range started after the position's coverage ended: applied, flagged
+    uint8 public constant SKIP_RANGE_BEFORE_OPEN = 12; // a range started before the position was covered: refused
 
     event Decided(uint256 indexed seq, bytes32 indexed symbol, uint8 indexed what, uint256 originBlock);
 
@@ -43,16 +46,17 @@ contract TallyReactive is AbstractReactive {
 
     uint256 public constant VERDICT_TOPIC =
         uint256(keccak256("VerdictSealed(uint256,bytes32,uint8,uint256,uint256,uint256,uint256,bytes32)"));
-    uint256 public constant PRICE_TOPIC = uint256(keccak256("PriceUpdated(bytes32,uint256,uint256)"));
+    uint256 public constant PRICE_TOPIC =
+        uint256(keccak256("PriceRange(bytes32,uint256,uint256,uint256,uint256,uint256,bytes32)"));
     uint256 public constant OPENED_TOPIC =
-        uint256(keccak256("PositionOpened(uint256,bytes32,uint8,uint256,uint256,uint256,bytes32,uint256,uint256)"));
+        uint256(keccak256("PositionOpened(uint256,bytes32,uint8,uint256,uint256,uint256,bytes32,uint256,uint256,uint256)"));
     uint256 public constant REJECTED_TOPIC = uint256(keccak256("OpenRejected(uint256,bytes32,uint8)"));
     uint256 public constant CLOSED_TOPIC =
         uint256(keccak256("PositionClosed(uint256,bytes32,uint8,uint256,uint256,int256,uint256,uint256)"));
     uint256 public constant IGNORED_TOPIC = uint256(keccak256("CloseIgnored(uint256,bytes32)"));
 
     uint64 public constant CALLBACK_GAS = 600_000;
-    uint256 public constant MAX_OPEN_PER_SYMBOL = 8; // bounds the loop a price update runs
+    uint256 public constant MAX_OPEN_PER_SYMBOL = 8; // bounds the loop a price range runs
 
     address public immutable owner;
     uint256 public immutable chainId;
@@ -120,7 +124,7 @@ contract TallyReactive is AbstractReactive {
             emit Decided(seq, symbol, skip, log_.blockNumber);
             return;
         }
-        positions[seq] = Position(symbol, action, State.Opening, stop, target);
+        positions[seq] = Position(symbol, action, State.Opening, 0, stop, target);
         _live[symbol].push(seq);
         _callback(abi.encodeWithSignature(
             "open(address,uint256,bytes32,uint8,uint256,uint256,uint256,uint256,bytes32,uint256)",
@@ -129,20 +133,31 @@ contract TallyReactive is AbstractReactive {
         emit Decided(seq, symbol, OPEN_REQUESTED, log_.blockNumber);
     }
 
+    /// @dev A range applies to a position only from the position's coverage on, so a price from before the open can
+    ///      never close it; a range that leaves time unchecked is still applied, and the gap is flagged on-chain.
     function _onPrice(LogRecord calldata log_) internal {
         bytes32 symbol = bytes32(log_.topic1);
-        (uint256 price,) = abi.decode(log_.data, (uint256, uint256));
+        (uint256 low, uint256 high,, uint256 fromTime, uint256 toTime,) =
+            abi.decode(log_.data, (uint256, uint256, uint256, uint256, uint256, bytes32));
         uint256[] storage seqs = _live[symbol];
         for (uint256 i; i < seqs.length; ++i) {
-            Position storage p = positions[seqs[i]];
-            if (p.state != State.Open) continue;
-            uint8 reason = Verdicts.hit(p.side, price, p.stop, p.target);
+            uint256 seq = seqs[i];
+            Position storage p = positions[seq];
+            if (p.state != State.Open || toTime <= p.coveredUntil) continue;
+            if (fromTime < p.coveredUntil) {
+                emit Decided(seq, symbol, SKIP_RANGE_BEFORE_OPEN, log_.blockNumber);
+                continue;
+            }
+            if (fromTime > p.coveredUntil) emit Decided(seq, symbol, GAP_IN_COVERAGE, log_.blockNumber);
+            p.coveredUntil = uint64(toTime);
+            uint8 reason = Verdicts.hit(p.side, low, high, p.stop, p.target);
             if (reason == Verdicts.NO_HIT) continue;
             p.state = State.Closing;
             _callback(abi.encodeWithSignature(
-                "close(address,uint256,uint8,uint256,uint256)", address(0), seqs[i], reason, price, log_.blockNumber
+                "close(address,uint256,uint8,uint256,uint256)",
+                address(0), seq, reason, Verdicts.touchedBy(p.side, reason, low, high), log_.blockNumber
             ));
-            emit Decided(seqs[i], symbol, reason == Verdicts.STOP ? CLOSE_AT_STOP : CLOSE_AT_TARGET, log_.blockNumber);
+            emit Decided(seq, symbol, reason == Verdicts.STOP ? CLOSE_AT_STOP : CLOSE_AT_TARGET, log_.blockNumber);
         }
     }
 
@@ -150,8 +165,12 @@ contract TallyReactive is AbstractReactive {
         uint256 seq = log_.topic1;
         bytes32 symbol = bytes32(log_.topic2);
         if (log_.topic0 == OPENED_TOPIC) {
-            if (positions[seq].state == State.Opening) {
-                positions[seq].state = State.Open;
+            Position storage p = positions[seq];
+            if (p.state == State.Opening) {
+                (,,,,,,, uint256 openedAt) =
+                    abi.decode(log_.data, (uint8, uint256, uint256, uint256, bytes32, uint256, uint256, uint256));
+                p.state = State.Open;
+                p.coveredUntil = uint64((openedAt + 59) / 60 * 60); // the first whole minute: candles are 1 minute
                 emit Decided(seq, symbol, CONFIRMED_OPEN, log_.blockNumber);
             }
         } else if (log_.topic0 == REJECTED_TOPIC || log_.topic0 == CLOSED_TOPIC || log_.topic0 == IGNORED_TOPIC) {

@@ -27,16 +27,21 @@ library Verdicts {
         return false;
     }
 
-    /// @notice Which level, if any, a price has reached. The stop is checked first, like the ledger's paper rule.
-    function hit(uint8 side, uint256 price, uint256 stop, uint256 target) internal pure returns (uint8) {
+    /// @notice Which level, if any, a price range [low, high] has touched: the ledger's candle rule, stop first.
+    function hit(uint8 side, uint256 low, uint256 high, uint256 stop, uint256 target) internal pure returns (uint8) {
         if (side == LONG) {
-            if (price <= stop) return STOP;
-            if (price >= target) return TARGET;
+            if (low <= stop) return STOP;
+            if (high >= target) return TARGET;
         } else if (side == SHORT) {
-            if (price >= stop) return STOP;
-            if (price <= target) return TARGET;
+            if (high >= stop) return STOP;
+            if (low <= target) return TARGET;
         }
         return NO_HIT;
+    }
+
+    /// @notice The end of the range that touched the level: a long's stop and a short's target are touched by the low.
+    function touchedBy(uint8 side, uint8 reason, uint256 low, uint256 high) internal pure returns (uint256) {
+        return (side == LONG) == (reason == STOP) ? low : high;
     }
 
     /// @notice Paper result of closing at `exit`: (exit - entry) * direction * size, the ledger's own formula.

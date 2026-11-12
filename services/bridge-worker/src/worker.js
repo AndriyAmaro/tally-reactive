@@ -79,7 +79,10 @@ async function fastCheck(env, watch, nowS) {
   const key = symbol32(watch.symbol);
   const feed = Number(await c.base.readContract({ address: env.FEED, abi: ABI, functionName: "coveredUntil", args: [key] }));
   if (feed !== watch.feedCoveredUntil) return true;
-  const pieces = await Promise.all(windowPieces(window.from, window.to).map(([interval, s, e]) => klines(interval, s, e)));
+  const plan = windowPieces(window.from, window.to);
+  const pieces = await Promise.all(plan.map(([interval, s, e]) => klines(interval, s, e)));
+  // Binance has a 1m candle for every minute; fewer means a capped answer, and the minute cron takes over
+  if (plan.some(([interval, s, e], i) => interval === "1m" && pieces[i].length !== (e - s) / MINUTE)) return false;
   const { low, high, close } = rangeOf(pieces.flat().filter((k) => k.t >= window.from && k.t < window.to));
   const args = [key, low, high, close, BigInt(window.from), BigInt(window.to), symbol32("binance")];
   const hash = await c.wallet.writeContract({ address: env.FEED, abi: ABI, functionName: "report", args });

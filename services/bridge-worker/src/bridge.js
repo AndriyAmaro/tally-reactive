@@ -87,7 +87,8 @@ export function hit(side, low, high, stop, target) {
  * stops at the last closed minute, or earlier at the coverage start of a newer position, so a range never mixes
  * prices from before a position's open. It is sent only when it touches a level ("touch"), when it must end at a
  * newer position's start ("open"), or after HEARTBEAT_S ("heartbeat"); otherwise it keeps growing. If the source's
- * candles start late, the range starts with them, so the gap is visible on-chain instead of hidden.
+ * candles start late, the range starts with them, so the gap is visible on-chain instead of hidden; if they stop early
+ * (a source caps a request at 1000 candles, about 16 hours), the range ends with them and the next run goes on.
  *
  * positions: open positions as { side, coveredUntil, stop, target } (times in seconds, prices 8-decimal BigInt).
  */
@@ -101,14 +102,15 @@ export function planRange({ feedCoveredUntil, positions, candles, nowS }) {
   const window = candles.filter((c) => c.t >= from && c.t + MINUTE <= to);
   if (window.length === 0) return null;
   const start = window[0].t > from + 2 * MINUTE ? window[0].t : from;
+  const reach = Math.min(to, window.at(-1).t + MINUTE); // never claim time the candles do not reach
   let low = window[0].l, high = window[0].h;
   for (const c of window) {
     if (c.l < low) low = c.l;
     if (c.h > high) high = c.h;
   }
   const touched = positions.some((p) => p.coveredUntil <= start && hit(p.side, low, high, p.stop, p.target) !== 0);
-  const why = touched ? "touch" : to === next ? "open" : to - start >= HEARTBEAT_S ? "heartbeat" : null;
-  return why && { from: start, to, low, high, close: window.at(-1).c, why };
+  const why = touched ? "touch" : reach === next ? "open" : reach - start >= HEARTBEAT_S ? "heartbeat" : null;
+  return why && { from: start, to: reach, low, high, close: window.at(-1).c, why };
 }
 
 // The fast watch: while the price is near a level, a Durable Object checks one-second candles every few seconds and

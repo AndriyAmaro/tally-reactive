@@ -84,6 +84,13 @@ test("planRange ends a range where a newer position starts, so the two never sha
   assert.deepEqual([after.from, after.to, after.why], [T + 600, T + 960, "touch"]);
 });
 
+test("planRange ends a range where the candles end, when a source caps its answer", () => {
+  const capped = [...minutes(T, 999), { t: T + 999 * 60, l: 203000000000n, h: 205000000000n, c: 204000000000n }]; // 1000 candles
+  const plan = planRange({ feedCoveredUntil: T, positions: [short841], candles: capped, nowS: T + 1200 * 60 });
+  assert.deepEqual([plan.from, plan.to, plan.why], [T, T + 1000 * 60, "touch"]);
+  const quiet = planRange({ feedCoveredUntil: T, positions: [short841], candles: minutes(T, 1000), nowS: T + 1200 * 60 });
+  assert.deepEqual([quiet.to, quiet.why], [T + 1000 * 60, "heartbeat"]);
+});
 test("planRange starts at the newest position when the feed is behind, and at the data when the data starts late", () => {
   const late = { ...short841, coveredUntil: T + 3600 };
   const touch = [{ t: T + 3600, l: 203000000000n, h: 205000000000n, c: 204000000000n }];

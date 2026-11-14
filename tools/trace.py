@@ -75,6 +75,7 @@ def trace(seq: int, deployment: str = "base_sepolia") -> list[dict]:
                     "link": EXPLORER[chain] + lg["transactionHash"]}
             if name == "decided":
                 step["what"] = WHAT.get(int(lg["topics"][3], 16), "?")
+                step["origin_block"] = w[0]  # the block on the origin chain whose event this decision answers
             elif name == "position opened":
                 step["loop_blocks"] = w[6] - w[5]  # openedBlock - verdictBlock, in both versions of the event
             elif name == "position closed":
@@ -83,7 +84,8 @@ def trace(seq: int, deployment: str = "base_sepolia") -> list[dict]:
             if "loop_blocks" in step:
                 step["loop_s"] = round(step["loop_blocks"] * BLOCK_S[chain], 2)
             steps.append(step)
-    return steps  # board, then Lasna, then vault: the order the loop runs in; each group is in block order
+    # the order the loop ran in: a decision on Lasna comes right after the origin-chain event it answers
+    return sorted(steps, key=lambda s: (s.get("origin_block", s["block"]), "origin_block" in s))
 
 
 def main() -> None:

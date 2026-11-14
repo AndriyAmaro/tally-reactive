@@ -254,7 +254,8 @@ touched inside the same hour, the ledger counts the stop; the vault knows which 
   migrated to Omni yet, so the simulator records subscriptions, delivers subscribed events to `react()`, and delivers
   callbacks through the proxy with the first argument set to the reactive contract, the way the network does, until
   the loop settles. It remembers every log, so a test can assert that a flag was raised. Any Omni project can copy it.
-- **Mutation testing: 133 of 133 mutants killed.** [`tools/mutate.py`](tools/mutate.py) breaks one thing at a time in
+- **Mutation testing: 133 of 133 mutants killed** (the full run: [`docs/mutation.txt`](docs/mutation.txt); a 134th
+  does not compile). [`tools/mutate.py`](tools/mutate.py) breaks one thing at a time in
   the five contracts (a comparison flipped or loosened, a sign swapped, a condition negated, a guard disabled) and
   checks that a test fails. The first run killed 108 and named 25 survivors: the candle rule at a level exactly,
   levels at the entry, the trigger price reported, forged logs, a repeated callback and four constructor guards that

@@ -3,13 +3,13 @@
 //   - every minute: for each symbol with an open position, build the price range (low, high, close) of the minutes
 //     since the positions' coverage ended, from one-minute candles, and report it when it touches a level, when a
 //     newer position needs its own start, or every 4 hours;
-//   - while the price is within 0.50% of a level, a fast watch checks one-second candles every 2 seconds and reports
+//   - while the price is within 0.50% of a level, a fast watch checks one-second candles every second and reports
 //     the range as soon as a level is touched, without waiting for the minute to close.
 // It decides nothing: opening and closing are decided on-chain by TallyReactive on Reactive Lasna, from the ranges.
 // Every 2 minutes, in its own invocation, it indexes the loop's events on both chains into a journal (a Durable Object) and stores a snapshot
 // for the public proof page: GET / is the page, GET /api/proof its data (public chain data only, no key, no secret).
 import { DurableObject } from "cloudflare:workers";
-import { createPublicClient, createWalletClient, defineChain, http, nonceManager, parseAbi, parseEther, toHex } from "viem";
+import { createPublicClient, createWalletClient, defineChain, fallback, http, nonceManager, parseAbi, parseEther, toHex } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { baseSepolia } from "viem/chains";
 import {
@@ -163,11 +163,13 @@ const lasna = defineChain({
 });
 
 function clients(env) {
-  const base = createPublicClient({ chain: baseSepolia, transport: http(env.BASE_RPC) });
+  // sepolia.base.org answers HTTP 429 now and then; publicnode takes over for that call
+  const baseRpc = fallback([http(env.BASE_RPC), http(env.BASE_LOGS_RPC)]);
+  const base = createPublicClient({ chain: baseSepolia, transport: baseRpc });
   const reactive = createPublicClient({ chain: lasna, transport: http(env.LASNA_RPC) });
   // nonceManager counts in-flight transactions, so two symbols reported in the same second never share a nonce
   const account = env.PUBLISHER_KEY ? privateKeyToAccount(env.PUBLISHER_KEY, { nonceManager }) : null;
-  const wallet = account && createWalletClient({ account, chain: baseSepolia, transport: http(env.BASE_RPC) });
+  const wallet = account && createWalletClient({ account, chain: baseSepolia, transport: baseRpc });
   const lasnaWallet = account && createWalletClient({ account, chain: lasna, transport: http(env.LASNA_RPC) });
   // sepolia.base.org caps eth_getLogs at 200 blocks (40 s of Base Sepolia); the journal reads logs from publicnode
   const baseLogs = createPublicClient({ chain: baseSepolia, transport: http(env.BASE_LOGS_RPC) });

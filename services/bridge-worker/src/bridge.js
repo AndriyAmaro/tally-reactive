@@ -119,6 +119,9 @@ export function planRange({ feedCoveredUntil, positions, candles, head = [], now
 // The fast watch: while the price is near a level, a Durable Object checks one-second candles every few seconds and
 // sends the range the moment a level is touched, instead of waiting for the minute to close and the next cron run.
 export const ARM_BPS = 50n; // arm when the last price is within 0.50% of a stop or a target
+// Binance keeps changing a one-second candle for up to 1.5 s after it closes (124 of 771 reads younger than that
+// changed later, none of 2,979 older ones): a range read sooner can miss a price, as two fast ranges did on 11-14
+export const SETTLE_S = 2;
 
 /** Whether `price` is within ARM_BPS of any position's stop or target (8-decimal BigInt prices). */
 export function nearLevel(positions, price) {
@@ -138,19 +141,31 @@ export function rangeOf(candles) {
 
 /**
  * The window of a fast range at a touch, from one-second candles, or null. It starts where the positions' coverage
- * ends and ends after the last closed second; null when nothing touched a level, when the window is under the
- * contract's one-minute minimum (it grows on the next check), or when a newer position's coverage starts inside it
- * (the minute cron splits the range there first, as planRange does).
+ * ends and ends after the last settled second (closed SETTLE_S ago); null when nothing touched a level, when the
+ * window is under the contract's one-minute minimum (it grows on the next check), or when a newer position's coverage
+ * starts inside it (the minute cron splits the range there first, as planRange does).
  */
 export function fastWindow({ feedCoveredUntil, positions, seconds, nowS }) {
   if (positions.length === 0) return null;
   const from = Math.max(feedCoveredUntil, Math.min(...positions.map((p) => p.coveredUntil)));
   if (positions.some((p) => p.coveredUntil > from)) return null;
-  const closed = seconds.filter((c) => c.t >= from && c.t + 1 <= nowS);
+  const closed = seconds.filter((c) => c.t >= from && c.t + 1 + SETTLE_S <= nowS);
   const touch = closed.find((c) => positions.some((p) => hit(p.side, c.l, c.h, p.stop, p.target) !== 0));
   if (!touch) return null;
   const to = closed.at(-1).t + 1;
   return to - from >= MINUTE ? { from, to, touchAt: touch.t } : null;
+}
+
+/**
+ * The fast range from its window's candles plus the one-second candles the check already read, or null when they miss
+ * the touch the check saw. Binance's 1m candle can trail its 1s candles by a moment (dossier 846's fast range missed
+ * its touch that way), and a range without the touch would move the feed past it, so the check tries again instead.
+ */
+export function fastRange(window, positions, pieces, seconds) {
+  // seconds first: at the same second the later-read piece wins the close
+  const candles = [...seconds, ...pieces].filter((k) => k.t >= window.from && k.t < window.to).sort((a, b) => a.t - b.t);
+  const range = rangeOf(candles);
+  return positions.some((p) => hit(p.side, range.low, range.high, p.stop, p.target) !== 0) ? range : null;
 }
 
 /** How to fetch a window at Binance's granularity: whole minutes as 1m candles, the partial minutes as 1s candles. */

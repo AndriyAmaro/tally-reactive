@@ -13,8 +13,8 @@ import { createPublicClient, createWalletClient, defineChain, fallback, http, no
 import { privateKeyToAccount } from "viem/accounts";
 import { baseSepolia } from "viem/chains";
 import {
-  BINANCE_KLINES, CANDLE_SOURCES, MINUTE, OPEN, SYMBOLS, binanceKlines, dossiersFromTail, fastWindow, nearLevel, planRange,
-  publishArgs, rangeOf, symbol32, topUp, windowPieces,
+  BINANCE_KLINES, CANDLE_SOURCES, MINUTE, OPEN, SYMBOLS, binanceKlines, dossiersFromTail, fastRange, fastWindow, nearLevel,
+  planRange, publishArgs, symbol32, topUp, windowPieces,
 } from "./bridge.js";
 import { aiSummary, canonical, dossierDigest } from "./dossier.js";
 import { buildProof, closesOf, decodeRow } from "./journal.js";
@@ -87,10 +87,12 @@ async function fastCheck(env, watch, nowS) {
   if (Number(feed) !== watch.feedCoveredUntil) return true;
   // Binance has a 1m candle for every minute; fewer means a capped answer, and the minute cron takes over
   if (plan.some(([interval, s, e], i) => interval === "1m" && pieces[i].length !== (e - s) / MINUTE)) return false;
-  const { low, high, close } = rangeOf(pieces.flat().filter((k) => k.t >= window.from && k.t < window.to));
+  const range = fastRange(window, watch.positions, pieces.flat(), seconds);
+  if (!range) return false;
+  const { low, high, close } = range;
   const args = [key, low, high, close, BigInt(window.from), BigInt(window.to), symbol32("binance")];
   // no wait for the receipt: if the report fails, the feed stays where it was and the minute cron sends the range
-  const hash = await c.wallet.writeContract({ address: env.FEED, abi: ABI, functionName: "report", args, gas: REPORT_GAS });
+  const hash = await write(c.wallet, { address: env.FEED, abi: ABI, functionName: "report", args, gas: REPORT_GAS });
   const sentAt = Math.floor(Date.now() / 1000);
   await journalOf(env).put(`fast:${hash}`, JSON.stringify({ symbol: watch.symbol, touchAt: window.touchAt, detectedAt, sentAt }));
   console.log(`fast range ${watch.symbol} ${window.from}-${window.to} touch at ${window.touchAt} low ${low} high ${high}: ${hash}`);
@@ -176,6 +178,19 @@ function clients(env) {
   return { base, reactive, wallet, lasnaWallet, baseLogs };
 }
 
+/**
+ * The minute cron and the fast watch's Durable Object send to Base Sepolia from one key, each with its own nonce
+ * counter: if both send at once, one gets "nonce too low", and a second try takes the next nonce.
+ */
+async function write(wallet, request) {
+  try {
+    return await wallet.writeContract(request);
+  } catch (err) {
+    if (!/nonce/i.test(err.message)) throw err;
+    return wallet.writeContract(request);
+  }
+}
+
 async function getJson(url, init) {
   const res = await fetch(url, { ...init, headers: { "User-Agent": USER_AGENT, ...(init?.headers ?? {}) } });
   if (!res.ok && res.status !== 206) throw new Error(`${url}: HTTP ${res.status}`);
@@ -228,7 +243,7 @@ async function pendingDossiers(env, last) {
 async function publishVerdicts(env, c, log) {
   const last = await c.base.readContract({ address: env.BOARD, abi: ABI, functionName: "lastSeq" });
   for (const dossier of await pendingDossiers(env, last)) {
-    const hash = await c.wallet.writeContract({ address: env.BOARD, abi: ABI, functionName: "publish", args: publishArgs(dossier) });
+    const hash = await write(c.wallet, { address: env.BOARD, abi: ABI, functionName: "publish", args: publishArgs(dossier) });
     await c.base.waitForTransactionReceipt({ hash });
     log.push(`verdict ${dossier.seq} ${dossier.evidence.symbol} ${dossier.verdict.action}: ${hash}`);
   }
@@ -261,7 +276,7 @@ async function reportRanges(env, c, log, nowS) {
       continue;
     }
     const args = [key, plan.low, plan.high, plan.close, BigInt(plan.from), BigInt(plan.to), symbol32(source)];
-    const hash = await c.wallet.writeContract({ address: env.FEED, abi: ABI, functionName: "report", args });
+    const hash = await write(c.wallet, { address: env.FEED, abi: ABI, functionName: "report", args });
     await c.base.waitForTransactionReceipt({ hash });
     log.push(`range ${symbol} ${plan.why} ${plan.from}-${plan.to} low ${plan.low} high ${plan.high} (${source}): ${hash}`);
   }

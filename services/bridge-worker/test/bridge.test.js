@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { CANDLE_SOURCES, HEARTBEAT_S, binanceKlines, dossiersFromTail, fastWindow, fixed8, hit, nearLevel, planRange, publishArgs, rangeOf, symbol32, topUp, windowPieces } from "../src/bridge.js";
+import { CANDLE_SOURCES, HEARTBEAT_S, binanceKlines, dossiersFromTail, fastRange, fastWindow, fixed8, hit, nearLevel, planRange, publishArgs, rangeOf, symbol32, topUp, windowPieces } from "../src/bridge.js";
 
 test("every candle source builds its URL and reads its own answer (samples from 2026-11-12)", () => {
   const binance = CANDLE_SOURCES.find((s) => s.name === "binance");
@@ -120,17 +120,31 @@ test("nearLevel arms within 0.50% of a stop or a target, not farther", () => {
   assert.equal(nearLevel([], 8143000000n), false);
 });
 
-test("fastWindow sends at the first touched second, from the coverage to the last closed second", () => {
+test("fastWindow sends at the first touched second, from the coverage to the last settled second", () => {
   const T = 1794452160;
   const seconds = [sec(T + 100, 8110000000n, 8120000000n), sec(T + 101, 8102000000n, 8111000000n), sec(T + 102, 8105000000n, 8106000000n)];
-  assert.deepEqual(fastWindow({ feedCoveredUntil: 0, positions: [short842], seconds, nowS: T + 103 }), { from: T, to: T + 103, touchAt: T + 101 });
-  assert.equal(fastWindow({ feedCoveredUntil: 0, positions: [short842], seconds, nowS: T + 102 }).to, T + 102, "the open second waits");
+  assert.deepEqual(fastWindow({ feedCoveredUntil: 0, positions: [short842], seconds, nowS: T + 105 }), { from: T, to: T + 103, touchAt: T + 101 });
+  assert.equal(fastWindow({ feedCoveredUntil: 0, positions: [short842], seconds, nowS: T + 104 }).to, T + 102, "a second is read once settled");
+  assert.equal(fastWindow({ feedCoveredUntil: 0, positions: [short842], seconds, nowS: T + 103 }), null, "the touched second is still settling");
   assert.equal(fastWindow({ feedCoveredUntil: 0, positions: [short842], seconds: [seconds[0]], nowS: T + 103 }), null, "no touch");
   const early = [sec(T + 30, 8100000000n, 8110000000n)];
   assert.equal(fastWindow({ feedCoveredUntil: 0, positions: [short842], seconds: early, nowS: T + 40 }), null, "under a minute: wait");
   const newer = { ...short842, coveredUntil: T + 60 };
   assert.equal(fastWindow({ feedCoveredUntil: 0, positions: [short842, newer], seconds, nowS: T + 103 }), null, "split first");
   assert.equal(fastWindow({ feedCoveredUntil: T + 90, positions: [short842], seconds, nowS: T + 160 }), null, "under a minute since the feed");
+});
+
+test("fastRange adds the seconds already read and waits when the range misses the touch (dossier 846)", () => {
+  // SHORT ETHUSDT, target 1820.915713: at 16:12:01 UTC Binance's 16:11 one-minute candle still read low 1821.47 and
+  // close 1822, while its 16:11:59 one-second candle had traded at 1820.00
+  const T = 1794672660;
+  const short846 = { side: 2, coveredUntil: T - 60, stop: 190000000000n, target: 182091571300n };
+  const window = { from: T - 60, to: T + 60, touchAt: T + 59 };
+  const stale = [sec(T - 60, 182300000000n, 182500000000n), { t: T, l: 182147000000n, h: 182400000000n, c: 182200000000n }];
+  const seconds = [sec(T + 58, 182110000000n, 182130000000n), { t: T + 59, l: 182000000000n, h: 182120000000n, c: 182005000000n }];
+  assert.deepEqual(fastRange(window, [short846], stale, seconds), { low: 182000000000n, high: 182500000000n, close: 182005000000n });
+  assert.equal(fastRange(window, [short846], stale, []), null, "the stale minute alone misses the touch: wait");
+  assert.equal(fastRange(window, [short846], stale, [sec(T - 61, 181000000000n, 181000000000n)]), null, "a second before the window does not count");
 });
 
 test("windowPieces fetches whole minutes as 1m and the edges as 1s; rangeOf merges them", () => {

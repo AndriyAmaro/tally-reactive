@@ -219,6 +219,8 @@ footer { margin-top: 4rem; font-size: 0.8125rem; color: var(--ink-2); }
     <h2 id="verify-title">Check it without this page</h2>
     <p>The page reads a snapshot that the bridge Worker writes every 2 minutes from public RPCs. The same trace comes straight from the chains with:</p>
     <pre><code id="trace-cmd">python3 tools/trace.py 842</code></pre>
+    <p>The bridge is the one part that is not a contract, so do not trust its prices either: this rebuilds every range on-chain from Binance's public candles and compares the low, the high and the close to the 8th decimal.</p>
+    <pre><code>python3 tools/audit_ranges.py</code></pre>
     <p>Raw data: <a href="/api/proof">/api/proof</a>. Source: <a href="https://github.com/AndriyAmaro/tally-reactive">github.com/AndriyAmaro/tally-reactive</a>.</p>
     <div class="table-wrap">
       <table>

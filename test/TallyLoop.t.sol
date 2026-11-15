@@ -105,6 +105,20 @@ contract TallyLoopTest is LoopSim {
         reactive.react(log_);
     }
 
+    function test_a_vault_log_with_an_unknown_topic_is_refused() public {
+        _short841();
+        IReactive.LogRecord memory log_;
+        log_.chainId = DEST;
+        log_.contractAddress = address(vault);
+        log_.topic0 = uint256(keccak256("Withdrawn(uint256)")); // not one of the four the contract subscribed to
+        log_.topic1 = 841;
+        log_.topic2 = uint256(ETH);
+        vm.prank(SYSTEM);
+        vm.expectRevert(TallyReactive.UnexpectedLog.selector);
+        reactive.react(log_);
+        assertEq(uint8(_state(841)), uint8(TallyReactive.State.Open), "an unknown log must not finish a position");
+    }
+
     function test_the_open_carries_the_last_price_the_feed_reported() public {
         _range(ETH, 2080e8, 2090e8); // close 2085
         vm.recordLogs();

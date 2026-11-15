@@ -282,7 +282,7 @@ touched inside the same hour, the ledger counts the stop; the vault knows which 
   checks that a test fails. The first run killed 108 and named 25 survivors: the candle rule at a level exactly,
   levels at the entry, the trigger price reported, forged logs, a repeated callback and four constructor guards that
   a test meant to cover but never reached. Each one has a test now.
-- **24 tests of the Worker's pure logic**, on the first live verdicts and closes.
+- **25 tests of the Worker's pure logic**, on the first live verdicts and closes.
 
 ## Live on testnet
 
@@ -312,7 +312,7 @@ python3 tools/trace.py 841 --deployment base_sepolia-v1   # the first loop, on t
 python3 tools/audit_ranges.py                       # every on-chain price range against Binance's candles
 python3 tools/mutate.py src/*.sol                   # mutation testing (run it on a copy: it rewrites files)
 python3 tools/bench.py --net base_sepolia --pings 20     # needs the testnet key: sends pings
-(cd services/bridge-worker && npm ci && npm test)   # the Worker's pure logic (24 tests)
+(cd services/bridge-worker && npm ci && npm test)   # the Worker's pure logic (25 tests)
 ```
 
 Deploy your own: `script/deploy.sh` (board, feed and vault on Base Sepolia, the reactive contract on Lasna, then the

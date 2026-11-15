@@ -256,7 +256,8 @@ async function reportRanges(env, c, log, nowS) {
     if (positions.length === 0) continue; // nothing to close: a range would cost a reactive transaction for nothing
     const feedCoveredUntil = Number(await c.base.readContract({ address: env.FEED, abi: ABI, functionName: "coveredUntil", args: [key] }));
     const from = Math.max(feedCoveredUntil, Math.min(...positions.map((p) => p.coveredUntil)));
-    if (nowS - from < 2 * MINUTE) continue; // not one closed minute yet
+    // no wait for a closed minute: right after a range there is none to report, but the price can already be near a
+    // level, and the fast watch must be on it (Binance answers with the minute still open)
     const { candles, source } = await marketCandles(env, symbol, from, nowS);
     // after a fast range the coverage ends mid-minute: Binance's one-second candles fill it to the next minute; other
     // sources have none, so the range starts at the minute and the reactive contract flags the gap (code 11)
@@ -267,7 +268,7 @@ async function reportRanges(env, c, log, nowS) {
     const covered = minute > from && source !== "binance" ? Math.max(feedCoveredUntil, minute) : feedCoveredUntil;
     const plan = planRange({ feedCoveredUntil: covered, positions, candles, head, nowS });
     if (!plan) {
-      const last = candles.at(-1);
+      const last = candles.at(-1) ?? head.at(-1); // within the minute a fast range ended in, only seconds exist
       if (source === "binance" && last && (nearLevel(positions, last.l) || nearLevel(positions, last.h))) {
         const watched = positions.map(({ side, coveredUntil, stop, target }) => ({ side, coveredUntil, stop, target }));
         await relayOf(env).arm({ symbol, positions: watched, feedCoveredUntil, from, until: nowS + 75 });

@@ -87,7 +87,8 @@ def price_ranges(net: str, feed: str, symbol: str, block: int) -> list[dict]:
     for lg in rpc(net, "eth_getLogs", [{"address": feed, "fromBlock": hex(block), "toBlock": hex(block),
                                         "topics": [PRICE_RANGE, symbol]}]):
         low, high, _, t0, t1, source = words(lg["data"])
-        span = " to ".join(datetime.fromtimestamp(t, timezone.utc).strftime("%m-%d %H:%M:%S") for t in (t0, t1))
+        a, b = (datetime.fromtimestamp(t, timezone.utc) for t in (t0, t1))
+        span = f"{a:%m-%d %H:%M:%S} to {b:%H:%M:%S}" if a.date() == b.date() else f"{a:%m-%d %H:%M:%S} to {b:%m-%d %H:%M:%S}"
         name = bytes.fromhex(format(source, "064x")).rstrip(b"\0").decode()
         out.append({"chain": net, "event": "price range", "block": block, "tx": lg["transactionHash"],
                     "link": EXPLORER[net] + lg["transactionHash"],

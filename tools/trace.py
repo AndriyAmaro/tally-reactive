@@ -17,7 +17,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 CAST = str(Path.home() / ".foundry/bin/cast")
-RPC = {"base_sepolia": "https://base-sepolia-rpc.publicnode.com", "lasna": "https://lasna-rpc.rnk.dev/"}  # sepolia.base.org caps getLogs at 200 blocks
+# sepolia.base.org caps getLogs at 200 blocks; some publicnode nodes drop old logs, and Tenderly's gateway answers then
+RPC = {"base_sepolia": ["https://base-sepolia-rpc.publicnode.com", "https://base-sepolia.gateway.tenderly.co"],
+       "lasna": ["https://lasna-rpc.rnk.dev/"]}
 EXPLORER = {"base_sepolia": "https://sepolia.basescan.org/tx/", "lasna": "https://lasna.reactscan.net/tx/"}
 BLOCK_S = {"base_sepolia": 0.2, "lasna": 1.0}
 WHAT = {1: "open requested", 2: "close at stop", 3: "close at target", 4: "skipped: not a position", 5: "skipped: paused",
@@ -41,12 +43,18 @@ TOPIC = {keccak_topic(sig): name for sig, name in EVENTS.items()}
 
 
 def rpc(net: str, method: str, params: list):
-    req = urllib.request.Request(RPC[net], headers={"Content-Type": "application/json", "User-Agent": "tally-reactive-trace/0.1"},
-                                 data=json.dumps({"jsonrpc": "2.0", "method": method, "params": params, "id": 1}).encode())
-    body = json.load(urllib.request.urlopen(req, timeout=30))
-    if "error" in body:
-        raise RuntimeError(f"{net} {method}: {body['error']}")
-    return body["result"]
+    for url in RPC[net]:
+        req = urllib.request.Request(url, headers={"Content-Type": "application/json", "User-Agent": "tally-reactive-trace/0.1"},
+                                     data=json.dumps({"jsonrpc": "2.0", "method": method, "params": params, "id": 1}).encode())
+        try:
+            body = json.load(urllib.request.urlopen(req, timeout=30))
+        except (OSError, ValueError) as err:
+            error = err
+            continue
+        if "error" not in body:
+            return body["result"]
+        error = body["error"]
+    raise RuntimeError(f"{net} {method}: {error}")
 
 
 def words(data: str) -> list[int]:

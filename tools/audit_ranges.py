@@ -22,7 +22,9 @@ from decimal import Decimal
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-RPC = "https://base-sepolia-rpc.publicnode.com"  # sepolia.base.org caps getLogs at 200 blocks
+# publicnode first (sepolia.base.org caps getLogs at 200 blocks); some of its nodes drop old logs ("pruned history
+# unavailable"), and Tenderly's public gateway answers then
+RPCS = ["https://base-sepolia-rpc.publicnode.com", "https://base-sepolia.gateway.tenderly.co"]
 BINANCE = "https://api.binance.com/api/v3/klines"
 # keccak256("PriceRange(bytes32,uint256,uint256,uint256,uint256,uint256,bytes32)")
 PRICE_RANGE = "0xc04ca0147fa89b63f20695f1e2083ad059659e9be6053dedd29e441dcd8d1440"
@@ -40,7 +42,12 @@ def post(url: str, payload: dict):
 
 
 def rpc(method: str, params: list):
-    return post(RPC, {"jsonrpc": "2.0", "id": 1, "method": method, "params": params})
+    for url in RPCS:
+        try:
+            return post(url, {"jsonrpc": "2.0", "id": 1, "method": method, "params": params})
+        except (OSError, ValueError, RuntimeError) as err:
+            error = err
+    raise RuntimeError(f"{method}: {error}")
 
 
 def get(url: str):

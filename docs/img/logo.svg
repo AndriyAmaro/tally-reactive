@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <!-- Tally Reactive: Tally Desk's receipt (the sealed verdict) and the loop it runs, Base Sepolia blue and Lasna purple -->
+  <rect width="512" height="512" rx="112" fill="#0c1018"/>
+  <g fill="none" stroke-width="34" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M314 76 H430 V404 L401 382 L372 404 L343 382 L314 404 Z" stroke="#fbbf24"/>
+    <path d="M85 236 A92 92 0 0 1 251 200" stroke="#4f8dff"/>
+    <path d="M255 276 A92 92 0 0 1 89 312" stroke="#a983ff"/>
+  </g>
+  <path d="M276 188 L240 232 L227 178 Z" fill="#4f8dff" stroke="#4f8dff" stroke-width="10" stroke-linejoin="round"/>
+  <path d="M64 324 L100 280 L113 334 Z" fill="#a983ff" stroke="#a983ff" stroke-width="10" stroke-linejoin="round"/>
+</svg>

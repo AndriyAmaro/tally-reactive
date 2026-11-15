@@ -13,7 +13,7 @@ export const EVENTS_ABI = parseAbi([
   "event Decided(uint256 indexed seq, bytes32 indexed symbol, uint8 indexed what, uint256 originBlock)",
 ]);
 
-export const BLOCK_S = { base: 0.2, lasna: 1 };
+export const BLOCK_S = { base: 0.2, lasna: 1, unichain: 1 };
 export const ACTION_NAMES = ["FLAT", "LONG", "SHORT", "WATCH_REVERSAL"];
 export const DECIDED = {
   1: "open requested", 2: "close at stop", 3: "close at target", 4: "skipped: not a position", 5: "skipped: paused",
@@ -65,6 +65,15 @@ export function decodeRow(chain, log, time) {
 const stageOf = (r) => STAGE[r.name === "Decided" ? r.what : r.name] ?? 9;
 
 /**
+ * Seconds from an origin event to the callback it caused. On one chain, blocks are exact (Base Sepolia: 0.2 s each);
+ * across chains (v3: Base Sepolia to Unichain Sepolia) the two chains' block timestamps are compared, to the second.
+ */
+function loopSeconds(origin, callback) {
+  if (callback.chain === "base") return round(callback.loopBlocks * BLOCK_S.base);
+  return origin ? callback.time - origin.time : null;
+}
+
+/**
  * The page's model from the journal rows: one entry per sealed verdict with its steps in loop order (including the
  * price range that closed it) and the measured loop times, newest first, and the price ranges per symbol, newest first.
  */
@@ -75,10 +84,13 @@ export function buildProof(rows) {
     if (r.name === "PriceRange") (ranges[r.symbol] ??= []).push(r);
     else if (r.seq !== undefined) (bySeq.get(r.seq) ?? bySeq.set(r.seq, []).get(r.seq)).push(r);
   }
-  const verdicts = [...bySeq.entries()].map(([seq, steps]) => {
+  const verdicts = [...bySeq.entries()].map(([seq, all]) => {
+    let steps = all;
     const closing = steps.find((s) => s.name === "PositionClosed");
     const trigger = closing && ranges[closing.symbol]?.find((r) => r.block === closing.triggerBlock);
     if (trigger) steps.push(trigger); // the range that touched the level, shown in the position's loop
+    // after v3 took over, v2's reactive contract (paused) still answers each verdict with a skip: not part of the loop
+    if (steps.some((s) => s.what === "open requested")) steps = steps.filter((s) => s.what !== "skipped: paused");
     steps.sort((x, y) => stageOf(x) - stageOf(y) || x.time - y.time || x.block - y.block);
     const sealed = steps.find((s) => s.name === "VerdictSealed");
     const opened = steps.find((s) => s.name === "PositionOpened");
@@ -89,8 +101,8 @@ export function buildProof(rows) {
     return {
       seq, symbol: sealed?.symbol ?? steps[0].symbol, action: sealed?.action, entry: sealed?.entry, stop: sealed?.stop,
       target: sealed?.target, size: sealed?.size, dossierHash: sealed?.dossierHash, status,
-      openLoopS: opened ? round(opened.loopBlocks * BLOCK_S.base) : null,
-      closeLoopS: closed ? round(closed.loopBlocks * BLOCK_S.base) : null,
+      openLoopS: opened ? loopSeconds(sealed, opened) : null,
+      closeLoopS: closed ? loopSeconds(trigger, closed) : null,
       exit: closed?.exit ?? null, pnl: closed?.pnl ?? null, steps,
     };
   });

@@ -4,26 +4,26 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Tally Reactive Proof</title>
-<meta name="description" content="Live proof of Tally Reactive: every AI verdict, its on-chain decisions and its paper position, with the transactions on Base Sepolia and Reactive Lasna.">
+<meta name="description" content="Live proof of Tally Reactive: every AI verdict, its on-chain decisions and its paper position, with the transactions on Base Sepolia, Reactive Lasna and Unichain Sepolia.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Spline+Sans:wght@400;500;600&family=Spline+Sans+Mono:wght@400&display=swap" rel="stylesheet">
 <style>
 :root {
   --paper: #eef2ec; --sheet: #f8faf6; --ink: #17212b; --ink-2: #4c5a67; --rule: #cbd5c8;
-  --base: #2457d6; --lasna: #7b4dc4; --stop: #b3402f; --target: #23784a; --warn: #8a5a00; --warn-bg: #fbf0d6;
+  --base: #2457d6; --lasna: #7b4dc4; --uni: #c2187a; --stop: #b3402f; --target: #23784a; --warn: #8a5a00; --warn-bg: #fbf0d6;
   color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --paper: #12171d; --sheet: #182029; --ink: #e4eae2; --ink-2: #b2bec8; --rule: #2b3743;
-    --base: #86a6ff; --lasna: #bb97f2; --stop: #f08a78; --target: #6fcb97; --warn: #f2c66d; --warn-bg: #2e2612;
+    --base: #86a6ff; --lasna: #bb97f2; --uni: #f57ac0; --stop: #f08a78; --target: #6fcb97; --warn: #f2c66d; --warn-bg: #2e2612;
     color-scheme: dark;
   }
 }
 :root[data-theme="dark"] {
   --paper: #12171d; --sheet: #182029; --ink: #e4eae2; --ink-2: #b2bec8; --rule: #2b3743;
-  --base: #86a6ff; --lasna: #bb97f2; --stop: #f08a78; --target: #6fcb97; --warn: #f2c66d; --warn-bg: #2e2612;
+  --base: #86a6ff; --lasna: #bb97f2; --uni: #f57ac0; --stop: #f08a78; --target: #6fcb97; --warn: #f2c66d; --warn-bg: #2e2612;
   color-scheme: dark;
 }
 * { box-sizing: border-box; }
@@ -47,7 +47,8 @@ section { margin-top: 3.5rem; }
 .fresh b { color: var(--ink); font-weight: 500; }
 .stale { background: var(--warn-bg); color: var(--warn); padding: 0.5rem 0.75rem; border-radius: 4px; display: inline-block; }
 
-/* The loop: two lanes, one per chain, the steps alternating between them as the loop crosses. */
+/* The loop: two lanes, the chains it serves (Base Sepolia, and Unichain Sepolia since v3) and Reactive Lasna, the
+   steps alternating between them as the loop crosses. */
 .loop-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.25rem 1rem; margin-bottom: 1.25rem; }
 .lanes { display: grid; grid-template-columns: 1fr 5.5rem 1fr; position: relative; }
 .lanes::before, .lanes::after {
@@ -69,6 +70,9 @@ section { margin-top: 3.5rem; }
 .step.done::after { background: currentColor; }
 .step.base.done::after { background: var(--base); }
 .step.lasna.done::after { background: var(--lasna); }
+.step.unichain::after { border-color: var(--uni); }
+.step.unichain.done::after { background: var(--uni); }
+.card .meta.chain.unichain { color: var(--uni); }
 .card { background: var(--sheet); border: 1px solid var(--rule); border-radius: 6px; padding: 0.6rem 0.85rem; display: inline-block; max-width: 100%; text-align: left; }
 .card .what { font-weight: 500; }
 .card .meta { font-size: 0.875rem; color: var(--ink-2); }
@@ -190,7 +194,7 @@ footer { margin-top: 4rem; font-size: 0.8125rem; color: var(--ink-2); }
 
   <section aria-labelledby="verdicts-title">
     <h2 id="verdicts-title">Every verdict since this deployment</h2>
-    <p class="muted">Select a dossier to see its loop. "Opened after" is counted in Base Sepolia blocks, 0.2 s each, from the block that sealed the verdict to the block that opened the position.</p>
+    <p class="muted">Select a dossier to see its loop. "Opened after" runs from the verdict sealed on Base Sepolia to the position opened: since v3 on Unichain Sepolia, timed by the two chains' block clocks to the second; before it on Base Sepolia, in its blocks of 0.2 s.</p>
     <div class="table-wrap">
       <table>
         <thead><tr>
@@ -211,7 +215,7 @@ footer { margin-top: 4rem; font-size: 0.8125rem; color: var(--ink-2); }
 
   <section aria-labelledby="money-title">
     <h2 id="money-title">Who pays for the loop</h2>
-    <p class="muted">The reactive contract pays for every reaction on Lasna, and the vault pays for every callback on Base Sepolia. Every 10 minutes the Worker covers any debt and refills a contract that runs low, so neither stops being served.</p>
+    <p class="muted">The reactive contract pays for every reaction on Lasna, and the vault pays for every callback on Unichain Sepolia. Every 10 minutes the Worker covers any debt and refills a contract that runs low, so neither stops being served.</p>
     <div class="grid" id="money"></div>
   </section>
 
@@ -235,8 +239,8 @@ footer { margin-top: 4rem; font-size: 0.8125rem; color: var(--ink-2); }
 <script>
 "use strict";
 /*CANONICAL*/
-const EXPLORER = { base: "https://sepolia.basescan.org/", lasna: "https://lasna.reactscan.net/" };
-const CHAIN = { base: "Base Sepolia", lasna: "Reactive Lasna" };
+const EXPLORER = { base: "https://sepolia.basescan.org/", lasna: "https://lasna.reactscan.net/", unichain: "https://sepolia.uniscan.xyz/" };
+const CHAIN = { base: "Base Sepolia", lasna: "Reactive Lasna", unichain: "Unichain Sepolia" };
 const STALE_S = 300;
 let proof = null;
 let selected = Number(new URLSearchParams(location.search).get("seq")) || null; // ?seq=843 opens that dossier's loop
@@ -290,8 +294,9 @@ function stepText(s, v) {
 
 function renderLoop() {
   const lanes = document.getElementById("lanes");
-  lanes.replaceChildren(el("div", { class: "lane-name base", "aria-hidden": "true" }, CHAIN.base), el("div", { class: "lane-name lasna", "aria-hidden": "true" }, CHAIN.lasna));
   const v = proof.verdicts.find((x) => x.seq === selected);
+  const served = v?.steps.some((s) => s.chain === "unichain") ? `${CHAIN.base}, ${CHAIN.unichain}` : CHAIN.base;
+  lanes.replaceChildren(el("div", { class: "lane-name base", "aria-hidden": "true" }, served), el("div", { class: "lane-name lasna", "aria-hidden": "true" }, CHAIN.lasna));
   const sub = document.getElementById("loop-sub");
   if (!v) { sub.textContent = "No verdict has reached the board yet. The agent seals one every 8 hours."; return; }
   sub.textContent = `dossier ${v.seq}, ${v.action ?? ""} ${v.symbol}`;
@@ -303,7 +308,7 @@ function renderLoop() {
     const [what, detail] = stepText(s, v);
     lanes.append(el("div", { class: `step ${s.chain} done step-in`, role: "listitem", style: `grid-row:${row++};animation-delay:${i * 70}ms` },
       el("div", { class: "card" },
-        el("div", { class: "meta chain" }, CHAIN[s.chain]),
+        el("div", { class: `meta chain ${s.chain}` }, CHAIN[s.chain]),
         el("div", { class: "what" }, what),
         detail && el("div", { class: "meta" }, detail),
         el("div", { class: "meta" }, `block ${s.block.toLocaleString("en-US")}, ${utc(s.time)}, `, txLink(s.chain, s.tx)))));
@@ -419,18 +424,23 @@ function renderRanges() {
 function renderMoney() {
   const m = proof.status.money;
   const debt = (d, unit) => d > 0 ? el("span", { class: "stop" }, `${d.toFixed(4)} ${unit}`) : "none";
-  document.getElementById("money").replaceChildren(
+  document.getElementById("money").replaceChildren(...[
     el("div", { class: "box" }, el("h3", {}, "Reactive contract, Lasna"),
       el("dl", {}, el("dt", {}, "Balance"), el("dd", {}, `${m.reactiveLreact.toFixed(4)} lREACT`), el("dt", {}, "Debt"), el("dd", {}, debt(m.reactiveDebt, "lREACT")))),
-    el("div", { class: "box" }, el("h3", {}, "Vault, Base Sepolia"),
+    el("div", { class: "box" }, el("h3", {}, "Vault, Unichain Sepolia"),
       el("dl", {}, el("dt", {}, "Balance"), el("dd", {}, `${m.vaultEth.toFixed(5)} ETH`), el("dt", {}, "Debt"), el("dd", {}, debt(m.vaultDebt, "ETH")))),
     el("div", { class: "box" }, el("h3", {}, "Refill wallet"),
-      el("dl", {}, el("dt", {}, "On Lasna"), el("dd", {}, `${m.walletLreact.toFixed(4)} lREACT`), el("dt", {}, "On Base Sepolia"), el("dd", {}, `${m.walletEth.toFixed(5)} ETH`))));
+      el("dl", {}, el("dt", {}, "On Lasna"), el("dd", {}, `${m.walletLreact.toFixed(4)} lREACT`), el("dt", {}, "On Unichain Sepolia"), el("dd", {}, `${m.walletDestEth.toFixed(5)} ETH`),
+        el("dt", {}, "On Base Sepolia"), el("dd", {}, `${m.walletEth.toFixed(5)} ETH`))),
+    m.v2Live > 0 && el("div", { class: "box" }, el("h3", {}, "v2, closing what it opened"),
+      el("p", { class: "small" }, `v2's reactive contract (paused for new positions) still holds ${m.v2Live} open position${m.v2Live === 1 ? "" : "s"} and ${m.v2ReactiveLreact.toFixed(4)} lREACT; the Worker keeps it funded until the last one closes.`))].filter(Boolean));
 }
 
 function renderContracts() {
   const s = proof.status;
-  const rows = [["VerdictBoard", "base", s.board], ["PriceFeed", "base", s.feed], ["PaperVault", "base", s.vault], ["TallyReactive", "lasna", s.reactive]];
+  const rows = [["VerdictBoard", "base", s.board], ["PriceFeed", "base", s.feed], ["TallyReactive (v3)", "lasna", s.reactive],
+    ["PaperVault (v3)", s.vaultChain ?? "base", s.vault]];
+  if (s.reactiveV2) rows.push(["TallyReactive (v2, paused)", "lasna", s.reactiveV2], ["PaperVault (v2)", "base", s.vaultV2]);
   document.getElementById("contracts").replaceChildren(...rows.map(([name, chain, addr]) => el("tr", {},
     el("td", {}, name), el("td", {}, CHAIN[chain]),
     el("td", {}, el("a", { href: EXPLORER[chain] + "address/" + addr, class: "hash", target: "_blank", rel: "noopener" }, addr)))));
@@ -450,7 +460,7 @@ function renderAlone() {
     item("Failed runs", runs ? `${a.runsFailed} (${(100 * a.runsFailed / runs).toFixed(1)}%)` : "0"),
     item("Verdicts carried on-chain", a.verdicts),
     item("Reactive transactions on Lasna", a.reactiveTxs),
-    item("Callbacks on Base Sepolia", a.callbacks),
+    item("Callbacks to the vault", a.callbacks),
     item("Price ranges sent", a.ranges),
     item("Of those, by the fast watch", a.fastRanges),
     item("Refills and debt covers", a.refills + a.covers));
@@ -461,7 +471,7 @@ function renderFresh() {
   const age = Math.max(0, Math.floor(Date.now() / 1000) - proof.at);
   node.replaceChildren(age > STALE_S
     ? el("span", { class: "stale" }, `This snapshot is ${span(age)} old. The Worker writes one every 2 minutes, so it may be behind; the chains are the source of truth.`)
-    : el("span", {}, "Read from Base Sepolia and Reactive Lasna at ", el("b", {}, utc(proof.at)), `, ${span(age)} ago. Refreshes every 30 s.`));
+    : el("span", {}, "Read from Base Sepolia, Reactive Lasna and Unichain Sepolia at ", el("b", {}, utc(proof.at)), `, ${span(age)} ago. Refreshes every 30 s.`));
 }
 
 function select(seq) {

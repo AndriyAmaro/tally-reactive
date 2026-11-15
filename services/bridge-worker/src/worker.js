@@ -154,8 +154,15 @@ const ABI = parseAbi([
 const SYSTEM = "0x8888888888888888888888888888888888888888";
 const FUNDING = {
   reactive: { low: parseEther("0.1"), amount: parseEther("0.2"), reserve: parseEther("0.05") }, // lREACT on Lasna
-  vault: { low: parseEther("0.0005"), amount: parseEther("0.001"), reserve: parseEther("0.0005") }, // ETH on Base
+  vault: { low: parseEther("0.0005"), amount: parseEther("0.001"), reserve: parseEther("0.0005") }, // ETH on Unichain
 };
+
+const unichainSepolia = defineChain({
+  id: 1301,
+  name: "Unichain Sepolia",
+  nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 },
+  rpcUrls: { default: { http: ["https://sepolia.unichain.org"] } },
+});
 
 const lasna = defineChain({
   id: 5318007,
@@ -175,8 +182,14 @@ function clients(env) {
   const lasnaWallet = account && createWalletClient({ account, chain: lasna, transport: http(env.LASNA_RPC) });
   // sepolia.base.org caps eth_getLogs at 200 blocks (40 s of Base Sepolia); the journal reads logs from publicnode
   const baseLogs = createPublicClient({ chain: baseSepolia, transport: http(env.BASE_LOGS_RPC) });
-  return { base, reactive, wallet, lasnaWallet, baseLogs };
+  // v3: the vault lives on Unichain Sepolia, the destination of the loop
+  const dest = createPublicClient({ chain: unichainSepolia, transport: http(env.DEST_RPC) });
+  const destWallet = account && createWalletClient({ account, chain: unichainSepolia, transport: http(env.DEST_RPC) });
+  return { base, reactive, wallet, lasnaWallet, baseLogs, dest, destWallet };
 }
+
+/** v3's reactive contract, and v2's until it has no position left (it keeps closing what it opened). */
+const reactivesOf = (env) => [env.REACTIVE, env.REACTIVE_V2].filter(Boolean);
 
 /**
  * The minute cron and the fast watch's Durable Object send to Base Sepolia from one key, each with its own nonce
@@ -222,12 +235,14 @@ async function marketCandles(env, symbol, from, to) {
   throw new Error(`no candles for ${symbol} (${failures.join("; ")})`);
 }
 
-async function openPositions(env, c, key) {
-  const seqs = await c.reactive.readContract({ address: env.REACTIVE, abi: ABI, functionName: "live", args: [key] });
-  const rows = await Promise.all(
-    seqs.map((seq) => c.reactive.readContract({ address: env.REACTIVE, abi: ABI, functionName: "positions", args: [seq] })),
-  );
-  return rows.map(([, side, state, coveredUntil, stop, target], i) => ({ seq: seqs[i], side, state, coveredUntil: Number(coveredUntil), stop, target }));
+/** The positions of a symbol that are still live, in every reactive contract that holds some: they share the feed. */
+async function openPositions(env, c, key, reactives = reactivesOf(env)) {
+  const lists = await Promise.all(reactives.map(async (address) => {
+    const seqs = await c.reactive.readContract({ address, abi: ABI, functionName: "live", args: [key] });
+    const rows = await Promise.all(seqs.map((seq) => c.reactive.readContract({ address, abi: ABI, functionName: "positions", args: [seq] })));
+    return rows.map(([, side, state, coveredUntil, stop, target], i) => ({ seq: seqs[i], side, state, coveredUntil: Number(coveredUntil), stop, target }));
+  }));
+  return lists.flat();
 }
 
 async function pendingDossiers(env, last) {
@@ -283,18 +298,23 @@ async function reportRanges(env, c, log, nowS) {
   }
 }
 
-/** Balances and debts of the two paying contracts and of the wallet that refills them, on both chains. */
+/** Balances and debts of the paying contracts and of the wallet that refills them, on Lasna, Unichain and Base. */
 async function funding(env, c) {
   const owner = c.wallet?.account.address ?? env.PUBLISHER;
-  const [reactive, reactiveDebt, lasnaWallet, vault, vaultDebt, baseWallet] = await Promise.all([
+  const v2 = env.REACTIVE_V2;
+  const [reactive, reactiveDebt, lasnaWallet, vault, vaultDebt, destWallet, baseWallet, v2Reactive, v2Debt, v2Live] = await Promise.all([
     c.reactive.getBalance({ address: env.REACTIVE }),
     c.reactive.readContract({ address: SYSTEM, abi: ABI, functionName: "debt", args: [env.REACTIVE] }),
     c.reactive.getBalance({ address: owner }),
-    c.base.getBalance({ address: env.VAULT }),
-    c.base.readContract({ address: env.PROXY, abi: ABI, functionName: "debt", args: [env.VAULT] }),
+    c.dest.getBalance({ address: env.VAULT }),
+    c.dest.readContract({ address: env.PROXY, abi: ABI, functionName: "debt", args: [env.VAULT] }),
+    c.dest.getBalance({ address: owner }),
     c.base.getBalance({ address: owner }),
+    v2 ? c.reactive.getBalance({ address: v2 }) : 0n,
+    v2 ? c.reactive.readContract({ address: SYSTEM, abi: ABI, functionName: "debt", args: [v2] }) : 0n,
+    v2 ? Promise.all(SYMBOLS.map((s) => openPositions(env, c, symbol32(s), [v2]))).then((l) => l.flat().length) : 0,
   ]);
-  return { reactive, reactiveDebt, lasnaWallet, vault, vaultDebt, baseWallet };
+  return { reactive, reactiveDebt, lasnaWallet, vault, vaultDebt, destWallet, baseWallet, v2Reactive, v2Debt, v2Live };
 }
 
 async function keepFunded(env, c, log) {
@@ -303,9 +323,12 @@ async function keepFunded(env, c, log) {
     // Lasna refuses EIP-1559 transactions with a zero tip ("Missing or invalid parameters"): send legacy ones there
     { name: "reactive", client: c.reactive, signer: c.lasnaWallet, to: env.REACTIVE, debt: f.reactiveDebt, tx: { type: "legacy" },
       send: topUp(f.reactive, FUNDING.reactive.low, FUNDING.reactive.amount, f.lasnaWallet, FUNDING.reactive.reserve) },
-    { name: "vault", client: c.base, signer: c.wallet, to: env.VAULT, debt: f.vaultDebt,
-      send: topUp(f.vault, FUNDING.vault.low, FUNDING.vault.amount, f.baseWallet, FUNDING.vault.reserve) },
+    { name: "vault", client: c.dest, signer: c.destWallet, to: env.VAULT, debt: f.vaultDebt,
+      send: topUp(f.vault, FUNDING.vault.low, FUNDING.vault.amount, f.destWallet, FUNDING.vault.reserve) },
   ];
+  // v2's reactive contract is kept funded only while it still holds a position to close
+  if (f.v2Live > 0) plans.push({ name: "reactive v2", client: c.reactive, signer: c.lasnaWallet, to: env.REACTIVE_V2, debt: f.v2Debt,
+    tx: { type: "legacy" }, send: topUp(f.v2Reactive, FUNDING.reactive.low, FUNDING.reactive.amount, f.lasnaWallet, FUNDING.reactive.reserve) });
   for (const p of plans) {
     if (p.send > 0n) {
       const hash = await p.signer.sendTransaction({ to: p.to, value: p.send, ...p.tx });
@@ -352,9 +375,11 @@ async function status(env, c) {
   const ether = (wei) => Number(wei) / 1e18;
   const money = {
     reactiveLreact: ether(f.reactive), reactiveDebt: ether(f.reactiveDebt), walletLreact: ether(f.lasnaWallet),
-    vaultEth: ether(f.vault), vaultDebt: ether(f.vaultDebt), walletEth: ether(f.baseWallet),
+    vaultEth: ether(f.vault), vaultDebt: ether(f.vaultDebt), walletEth: ether(f.baseWallet), walletDestEth: ether(f.destWallet),
+    v2ReactiveLreact: ether(f.v2Reactive), v2Live: f.v2Live,
   };
-  return { board: env.BOARD, feed: env.FEED, reactive: env.REACTIVE, vault: env.VAULT, lastSeq: Number(lastSeq), money, symbols };
+  return { board: env.BOARD, feed: env.FEED, reactive: env.REACTIVE, vault: env.VAULT, vaultChain: "unichain",
+    reactiveV2: env.REACTIVE_V2 ?? null, vaultV2: env.VAULT_V2 ?? null, lastSeq: Number(lastSeq), money, symbols };
 }
 
 const JOURNAL_CRON = "*/2 * * * *"; // must match wrangler.toml
@@ -397,13 +422,14 @@ function autonomy(env, rows, kv) {
 }
 const journalOf = (env) => env.JOURNAL.get(env.JOURNAL.idFromName("proof"));
 const LOG_SPAN = 25_000; // blocks per eth_getLogs call: Lasna refuses spans over 30k; catches up in a few runs, then ~300 a minute
-const SAFE_LAG = { base: 10, lasna: 3 }; // stay this many blocks behind the head, out of reach of a short reorg
+const SAFE_LAG = { base: 10, lasna: 3, unichain: 3 }; // stay this many blocks behind the head, out of reach of a short reorg
 
-/** Reads the new logs of our contracts on both chains, from each chain's cursor, into the journal. */
+/** Reads the new logs of our contracts on the three chains, from each chain's cursor, into the journal. */
 async function index(env, c, journal) {
   const spans = [
-    { chain: "base", client: c.baseLogs, address: [env.BOARD, env.FEED, env.VAULT], from: Number(env.FROM_BLOCK) },
-    { chain: "lasna", client: c.reactive, address: [env.REACTIVE], from: Number(env.LASNA_FROM_BLOCK) },
+    { chain: "base", client: c.baseLogs, address: [env.BOARD, env.FEED, env.VAULT_V2].filter(Boolean), from: Number(env.FROM_BLOCK) },
+    { chain: "lasna", client: c.reactive, address: reactivesOf(env), from: Number(env.LASNA_FROM_BLOCK) },
+    { chain: "unichain", client: c.dest, address: [env.VAULT], from: Number(env.DEST_FROM_BLOCK) },
   ];
   for (const { chain, client, address, from } of spans) {
     const cursor = Number((await journal.get(`cursor:${chain}`)) ?? from - 1);

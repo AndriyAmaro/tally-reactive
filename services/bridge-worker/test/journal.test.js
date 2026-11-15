@@ -57,3 +57,18 @@ test("closesOf times 842 and 843 from the first Binance second at the target to 
   assert.deepEqual(closesOf(cron).list.map((c) => [c.by, c.tradeToCloseS]), [["minute cron", null], ["minute cron", null]]);
   assert.equal(closesOf(cron).median, null);
 });
+
+test("buildProof times a v3 loop across chains by block time and drops v2's paused skip", () => {
+  const sealed = { chain: "base", block: 100, logIndex: 0, tx: "0x1", time: 1000, name: "VerdictSealed", seq: 900, symbol: "ETHUSDT", action: "SHORT" };
+  const paused = { chain: "lasna", block: 50, logIndex: 0, tx: "0x2", time: 1001, name: "Decided", seq: 900, what: "skipped: paused" };
+  const asked = { chain: "lasna", block: 50, logIndex: 1, tx: "0x3", time: 1001, name: "Decided", seq: 900, what: "open requested" };
+  const opened = { chain: "unichain", block: 7, logIndex: 0, tx: "0x4", time: 1003, name: "PositionOpened", seq: 900, loopBlocks: 99999 };
+  const range = { chain: "base", block: 200, logIndex: 0, tx: "0x5", time: 2000, name: "PriceRange", symbol: "ETHUSDT", fromTime: 1020, toTime: 1990 };
+  const closed = { chain: "unichain", block: 9, logIndex: 0, tx: "0x6", time: 2002, name: "PositionClosed", seq: 900, symbol: "ETHUSDT",
+    reason: "target", triggerBlock: 200, loopBlocks: 99999 };
+  const [v] = buildProof([sealed, paused, asked, opened, range, closed]).verdicts;
+  assert.equal(v.openLoopS, 3); // 1003 - 1000, not 99999 blocks of mixed chains
+  assert.equal(v.closeLoopS, 2);
+  assert.equal(v.status, "closed at target");
+  assert.ok(!v.steps.some((s) => s.what === "skipped: paused"));
+});

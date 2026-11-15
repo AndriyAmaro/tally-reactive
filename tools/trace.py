@@ -22,9 +22,14 @@ ROOT = Path(__file__).resolve().parent.parent
 CAST = str(Path.home() / ".foundry/bin/cast")
 # sepolia.base.org caps getLogs at 200 blocks; some publicnode nodes drop old logs, and Tenderly's gateway answers then
 RPC = {"base_sepolia": ["https://base-sepolia-rpc.publicnode.com", "https://base-sepolia.gateway.tenderly.co"],
+       "unichain_sepolia": ["https://sepolia.unichain.org", "https://unichain-sepolia-rpc.publicnode.com"],
        "lasna": ["https://lasna-rpc.rnk.dev/"]}
-EXPLORER = {"base_sepolia": "https://sepolia.basescan.org/tx/", "lasna": "https://lasna.reactscan.net/tx/"}
-BLOCK_S = {"base_sepolia": 0.2, "lasna": 1.0}
+EXPLORER = {"base_sepolia": "https://sepolia.basescan.org/tx/", "unichain_sepolia": "https://sepolia.uniscan.xyz/tx/",
+            "lasna": "https://lasna.reactscan.net/tx/"}
+BLOCK_S = {"base_sepolia": 0.2, "unichain_sepolia": 1.0, "lasna": 1.0}
+# the loop's own order: the chains' clocks differ by a second or so, so steps sort by stage, then by time
+STAGE = {"verdict sealed": 0, "open requested": 1, "position opened": 2, "open rejected": 2, "open confirmed": 3,
+         "price range": 4, "close at stop": 5, "close at target": 5, "position closed": 6, "close ignored": 6, "finished": 7}
 WHAT = {1: "open requested", 2: "close at stop", 3: "close at target", 4: "skipped: not a position", 5: "skipped: paused",
         6: "skipped: full", 7: "skipped: duplicate", 8: "skipped: no vault", 9: "open confirmed", 10: "finished",
         11: "gap in price coverage flagged", 12: "skipped: price range from before the open"}
@@ -96,12 +101,18 @@ def price_ranges(net: str, feed: str, symbol: str, block: int) -> list[dict]:
     return out
 
 
+def block_time(net: str, block: int) -> int:
+    return int(rpc(net, "eth_getBlockByNumber", [hex(block), False])["timestamp"], 16)
+
+
 def trace(seq: int, deployment: str = "base_sepolia") -> list[dict]:
     dep = json.loads((ROOT / f"deployments/{deployment}.json").read_text())
-    net = dep["chain"]
-    since = {net: int(dep.get("from_block", 0)), "lasna": int(dep.get("lasna_from_block", 0))}
+    net = dep.get("origin", dep.get("chain"))  # v3 names an origin and a destination; v1 and v2 had one chain
+    dest = dep.get("dest", net)
+    since = {net: int(dep.get("from_block", 0)), dest: int(dep.get("dest_from_block", dep.get("from_block", 0))),
+             "lasna": int(dep.get("lasna_from_block", 0))}
     steps = []
-    for chain, address in ((net, dep["board"]), ("lasna", dep["reactive"]), (net, dep["vault"])):
+    for chain, address in ((net, dep["board"]), ("lasna", dep["reactive"]), (dest, dep["vault"])):
         for lg in logs(chain, address, seq, since[chain]):
             name, w = TOPIC.get(lg["topics"][0], "?"), words(lg["data"])
             step = {"chain": chain, "event": name, "block": int(lg["blockNumber"], 16), "tx": lg["transactionHash"],
@@ -116,11 +127,20 @@ def trace(seq: int, deployment: str = "base_sepolia") -> list[dict]:
             elif name == "position closed":
                 step["loop_blocks"] = w[-1] - w[-2]
                 step["pnl"] = (w[3] - (1 << 256) if w[3] >> 255 else w[3]) / 1e8
-            if "loop_blocks" in step:
-                step["loop_s"] = round(step["loop_blocks"] * BLOCK_S[chain], 2)
             steps.append(step)
-    # the order the loop ran in: a decision on Lasna comes right after the origin-chain event it answers
-    return sorted(steps, key=lambda s: (s.get("origin_block", s["block"]), "origin_block" in s))
+    for s in steps:
+        s["time"] = block_time(s["chain"], s["block"])
+    steps.sort(key=lambda s: (STAGE.get(s["what"] if s["event"] == "decided" else s["event"], 9), s["time"]))
+    for s in steps:
+        if "loop_blocks" not in s:
+            continue
+        if dest == net:  # one chain: the vault counts the blocks, exact to 0.2 s on Base Sepolia
+            s["loop_s"] = round(s["loop_blocks"] * BLOCK_S[s["chain"]], 2)
+        else:  # across chains: the two chains' block clocks, to the second
+            origin = next((o for o in steps if o["event"] == ("verdict sealed" if s["event"] == "position opened" else "price range")), None)
+            s["loop_s"] = s["time"] - origin["time"] if origin else None
+            del s["loop_blocks"]
+    return steps
 
 
 def main() -> None:
@@ -136,6 +156,7 @@ def main() -> None:
     for s in steps:
         extra = f" ({s['what']})" if "what" in s else ""
         extra += f", loop {s['loop_blocks']} blocks = {s['loop_s']} s" if "loop_blocks" in s else ""
+        extra += f", loop {s['loop_s']} s by the two chains' clocks" if "loop_s" in s and "loop_blocks" not in s else ""
         extra += f", pnl {s['pnl']:+.8f}" if "pnl" in s else ""
         print(f"{s['chain']:13} block {s['block']:>10}  {s['event']}{extra}\n{'':13} {s['link']}")
 

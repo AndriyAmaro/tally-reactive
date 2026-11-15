@@ -6,7 +6,8 @@ import { AbstractReactive } from "@reactive/src/base/AbstractReactive.sol";
 import { Verdicts } from "./Verdicts.sol";
 
 /// @title TallyReactive
-/// @notice Lives on Reactive Lasna and runs the whole loop with no server:
+/// @notice Lives on Reactive Lasna and runs the whole loop with no server, across two chains: the board and the feed
+///         on the origin chain (Base Sepolia), the vault on the destination chain (Unichain Sepolia).
 ///         - a sealed LONG or SHORT verdict on the board opens a paper position in the vault;
 ///         - a price range that touches a position's stop or target closes it, with the ledger's candle rule;
 ///         - the vault's own events confirm every open and close, so this contract's view never drifts from it.
@@ -59,23 +60,26 @@ contract TallyReactive is AbstractReactive {
     uint256 public constant MAX_OPEN_PER_SYMBOL = 8; // bounds the loop a price range runs
 
     address public immutable owner;
-    uint256 public immutable chainId;
+    uint256 public immutable originChainId; // the board and the feed
+    uint256 public immutable destChainId; // the vault
     address public immutable board;
     address public immutable feed;
     address public vault;
     bool public paused;
+    mapping(bytes32 => uint256) public lastClose; // the close of the latest range per symbol: the mark sent with an open
 
     mapping(uint256 => Position) public positions;
     mapping(bytes32 => uint256[]) private _live; // seqs per symbol that the vault has not finished yet
 
-    constructor(uint256 chainId_, address board_, address feed_) payable {
+    constructor(uint256 originChainId_, uint256 destChainId_, address board_, address feed_) payable {
         if (board_ == address(0) || feed_ == address(0)) revert ZeroAddress();
         owner = msg.sender;
-        chainId = chainId_;
+        originChainId = originChainId_;
+        destChainId = destChainId_;
         board = board_;
         feed = feed_;
-        SYSTEM.subscribe(chainId_, board_, VERDICT_TOPIC, REACTIVE_IGNORE, REACTIVE_IGNORE, REACTIVE_IGNORE);
-        SYSTEM.subscribe(chainId_, feed_, PRICE_TOPIC, REACTIVE_IGNORE, REACTIVE_IGNORE, REACTIVE_IGNORE);
+        SYSTEM.subscribe(originChainId_, board_, VERDICT_TOPIC, REACTIVE_IGNORE, REACTIVE_IGNORE, REACTIVE_IGNORE);
+        SYSTEM.subscribe(originChainId_, feed_, PRICE_TOPIC, REACTIVE_IGNORE, REACTIVE_IGNORE, REACTIVE_IGNORE);
     }
 
     modifier onlyOwner() {
@@ -89,7 +93,7 @@ contract TallyReactive is AbstractReactive {
         vault = vault_;
         uint256[4] memory topics = [OPENED_TOPIC, REJECTED_TOPIC, CLOSED_TOPIC, IGNORED_TOPIC];
         for (uint256 i; i < topics.length; ++i) {
-            SYSTEM.subscribe(chainId, vault_, topics[i], REACTIVE_IGNORE, REACTIVE_IGNORE, REACTIVE_IGNORE);
+            SYSTEM.subscribe(destChainId, vault_, topics[i], REACTIVE_IGNORE, REACTIVE_IGNORE, REACTIVE_IGNORE);
         }
     }
 
@@ -101,11 +105,12 @@ contract TallyReactive is AbstractReactive {
         return _live[symbol];
     }
 
+    /// @dev Each source counts only on its own chain: the same address on another chain is someone else's contract.
     function react(LogRecord calldata log_) external onlySystem {
-        if (log_.chainId != chainId) revert UnexpectedLog();
-        if (log_.contractAddress == board && log_.topic0 == VERDICT_TOPIC) _onVerdict(log_);
-        else if (log_.contractAddress == feed && log_.topic0 == PRICE_TOPIC) _onPrice(log_);
-        else if (log_.contractAddress == vault && vault != address(0)) _onVault(log_);
+        bool origin = log_.chainId == originChainId;
+        if (origin && log_.contractAddress == board && log_.topic0 == VERDICT_TOPIC) _onVerdict(log_);
+        else if (origin && log_.contractAddress == feed && log_.topic0 == PRICE_TOPIC) _onPrice(log_);
+        else if (log_.chainId == destChainId && log_.contractAddress == vault && vault != address(0)) _onVault(log_);
         else revert UnexpectedLog();
     }
 
@@ -127,8 +132,8 @@ contract TallyReactive is AbstractReactive {
         positions[seq] = Position(symbol, action, State.Opening, 0, stop, target);
         _live[symbol].push(seq);
         _callback(abi.encodeWithSignature(
-            "open(address,uint256,bytes32,uint8,uint256,uint256,uint256,uint256,bytes32,uint256)",
-            address(0), seq, symbol, action, entry, stop, target, size, dossierHash, log_.blockNumber
+            "open(address,uint256,bytes32,uint8,uint256,uint256,uint256,uint256,bytes32,uint256,uint256)",
+            address(0), seq, symbol, action, entry, stop, target, size, dossierHash, log_.blockNumber, lastClose[symbol]
         ));
         emit Decided(seq, symbol, OPEN_REQUESTED, log_.blockNumber);
     }
@@ -137,8 +142,9 @@ contract TallyReactive is AbstractReactive {
     ///      never close it; a range that leaves time unchecked is still applied, and the gap is flagged on-chain.
     function _onPrice(LogRecord calldata log_) internal {
         bytes32 symbol = bytes32(log_.topic1);
-        (uint256 low, uint256 high,, uint256 fromTime, uint256 toTime,) =
+        (uint256 low, uint256 high, uint256 close, uint256 fromTime, uint256 toTime,) =
             abi.decode(log_.data, (uint256, uint256, uint256, uint256, uint256, bytes32));
+        lastClose[symbol] = close;
         uint256[] storage seqs = _live[symbol];
         for (uint256 i; i < seqs.length; ++i) {
             uint256 seq = seqs[i];
@@ -195,7 +201,7 @@ contract TallyReactive is AbstractReactive {
 
     function _callback(bytes memory payload) internal {
         SYSTEM.requestCallbackV_1_0(ISystemContract.CallbackConfiguration_V_1_0({
-            chainId: chainId,
+            chainId: destChainId,
             recipient: vault,
             gasLimit: CALLBACK_GAS,
             payload: payload

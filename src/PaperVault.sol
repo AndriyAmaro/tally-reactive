@@ -4,12 +4,12 @@ pragma solidity ^0.8.29;
 import { IPayable } from "@reactive/src/interfaces/IPayable.sol";
 import { AbstractCallback } from "@reactive/src/base/AbstractCallback.sol";
 import { Verdicts } from "./Verdicts.sol";
-import { PriceFeed } from "./PriceFeed.sol";
 
 /// @title PaperVault
 /// @notice Executes the reactive contract's decisions as paper positions, one per verdict, with the ledger's rules:
 ///         entry at the verdict's entry, exit at the stop or the target, result (exit - entry) * direction * size.
-///         Only the callback proxy may call it, and only for our reactive contract. Business problems never revert:
+///         It may live on another chain than the verdicts and prices: it reads neither, and the mark at open comes
+///         with the callback. Only the callback proxy may call it, and only for our reactive contract. Business problems never revert:
 ///         they are reported as events, so the reactive contract always learns the outcome and never keeps a ghost.
 contract PaperVault is AbstractCallback {
     struct Position {
@@ -53,16 +53,14 @@ contract PaperVault is AbstractCallback {
     uint8 public constant REJECT_DUPLICATE = 1;
     uint8 public constant REJECT_BAD_LEVELS = 2;
 
-    PriceFeed public immutable feed;
     address public immutable owner;
     mapping(uint256 => Position) public positions;
     int256 public realizedPnl;
     uint256 public openedCount;
     uint256 public closedCount;
 
-    constructor(IPayable proxy_, address reactive_, PriceFeed feed_) payable AbstractCallback(proxy_, reactive_) {
-        if (address(feed_) == address(0)) revert ZeroAddress();
-        feed = feed_;
+    constructor(IPayable proxy_, address reactive_) payable AbstractCallback(proxy_, reactive_) {
+        if (reactive_ == address(0)) revert ZeroAddress();
         owner = msg.sender;
     }
 
@@ -76,7 +74,8 @@ contract PaperVault is AbstractCallback {
         uint256 target,
         uint256 size,
         bytes32 dossierHash,
-        uint256 verdictBlock
+        uint256 verdictBlock,
+        uint256 markAtOpen
     ) external onlyServiceProvider onlyCallbackSender(reactive_) {
         if (positions[seq].side != 0) {
             emit OpenRejected(seq, symbol, REJECT_DUPLICATE);
@@ -89,7 +88,7 @@ contract PaperVault is AbstractCallback {
         positions[seq] = Position(symbol, side, false, entry, stop, target, size);
         openedCount++;
         emit PositionOpened(
-            seq, symbol, side, entry, feed.priceOf(symbol), size, dossierHash, verdictBlock, block.number, block.timestamp
+            seq, symbol, side, entry, markAtOpen, size, dossierHash, verdictBlock, block.number, block.timestamp
         );
     }
 

@@ -35,9 +35,10 @@ contract TallyLoopTest is LoopSim {
         _installSystem();
         board = new VerdictBoard(address(this));
         feed = new PriceFeed(address(this));
-        reactive = new TallyReactive(CHAIN, address(board), address(feed));
+        reactive = new TallyReactive(CHAIN, DEST, address(board), address(feed));
         simReactive = IReactive(payable(address(reactive)));
-        vault = new PaperVault(IPayable(payable(proxy)), address(reactive), feed);
+        vault = new PaperVault(IPayable(payable(proxy)), address(reactive));
+        chainOf[address(vault)] = DEST; // verdicts and prices on Base Sepolia, positions on Unichain Sepolia
         reactive.setVault(address(vault));
     }
 
@@ -78,14 +79,47 @@ contract TallyLoopTest is LoopSim {
 
     // ---------------------------------------------------------------- the whole loop
 
-    function test_subscribes_to_the_board_the_feed_and_the_vault() public view {
+    function test_subscribes_to_the_board_and_the_feed_on_their_chain_and_to_the_vault_on_its_own() public view {
         assertTrue(_system().isSubscribed(CHAIN, address(board), reactive.VERDICT_TOPIC()));
         assertTrue(_system().isSubscribed(CHAIN, address(feed), reactive.PRICE_TOPIC()));
-        assertTrue(_system().isSubscribed(CHAIN, address(vault), reactive.OPENED_TOPIC()));
-        assertTrue(_system().isSubscribed(CHAIN, address(vault), reactive.REJECTED_TOPIC()));
-        assertTrue(_system().isSubscribed(CHAIN, address(vault), reactive.CLOSED_TOPIC()));
-        assertTrue(_system().isSubscribed(CHAIN, address(vault), reactive.IGNORED_TOPIC()));
+        assertTrue(_system().isSubscribed(DEST, address(vault), reactive.OPENED_TOPIC()));
+        assertTrue(_system().isSubscribed(DEST, address(vault), reactive.REJECTED_TOPIC()));
+        assertTrue(_system().isSubscribed(DEST, address(vault), reactive.CLOSED_TOPIC()));
+        assertTrue(_system().isSubscribed(DEST, address(vault), reactive.IGNORED_TOPIC()));
         assertEq(_system().subscriptionCount(), 6);
+    }
+
+    function test_each_source_counts_only_on_its_own_chain() public {
+        IReactive.LogRecord memory log_;
+        log_.contractAddress = address(board); // the board's address, but on the vault's chain
+        log_.chainId = DEST;
+        log_.topic0 = reactive.VERDICT_TOPIC();
+        vm.prank(SYSTEM);
+        vm.expectRevert(TallyReactive.UnexpectedLog.selector);
+        reactive.react(log_);
+        log_.contractAddress = address(vault); // the vault's address, but on the board's chain
+        log_.chainId = CHAIN;
+        log_.topic0 = reactive.CLOSED_TOPIC();
+        vm.prank(SYSTEM);
+        vm.expectRevert(TallyReactive.UnexpectedLog.selector);
+        reactive.react(log_);
+    }
+
+    function test_the_open_carries_the_last_price_the_feed_reported() public {
+        _range(ETH, 2080e8, 2090e8); // close 2085
+        vm.recordLogs();
+        _short841();
+        bytes32 opened = keccak256("PositionOpened(uint256,bytes32,uint8,uint256,uint256,uint256,bytes32,uint256,uint256,uint256)");
+        bool found;
+        for (uint256 i; i < seen.length; ++i) {
+            if (seen[i].emitter != address(vault) || seen[i].topics[0] != opened) continue;
+            (, , uint256 markAtOpen,,,,,) =
+                abi.decode(seen[i].data, (uint8, uint256, uint256, uint256, bytes32, uint256, uint256, uint256));
+            assertEq(markAtOpen, 2085e8);
+            found = true;
+        }
+        assertTrue(found, "no PositionOpened");
+        assertEq(reactive.lastClose(ETH), 2085e8);
     }
 
     function test_topics_match_the_events_the_contracts_emit() public {
@@ -290,7 +324,7 @@ contract TallyLoopTest is LoopSim {
 
     function test_the_vault_reports_instead_of_reverting_on_a_bad_open() public {
         vm.prank(proxy);
-        vault.open(address(reactive), 5, ETH, Verdicts.LONG, 100e8, 120e8, 110e8, 1e8, DOSSIER, 1); // stop above entry
+        vault.open(address(reactive), 5, ETH, Verdicts.LONG, 100e8, 120e8, 110e8, 1e8, DOSSIER, 1, 0); // stop above entry
         assertEq(vault.openedCount(), 0);
         vm.prank(proxy);
         vault.close(address(reactive), 5, Verdicts.STOP, 1, 1); // nothing open: ignored, no revert
@@ -408,10 +442,9 @@ contract TallyLoopTest is LoopSim {
         bytes4 zero = bytes4(keccak256("ZeroAddress()"));
         try new VerdictBoard(address(0)) { fail(); } catch (bytes memory e) { assertEq(bytes4(e), zero); }
         try new PriceFeed(address(0)) { fail(); } catch (bytes memory e) { assertEq(bytes4(e), zero); }
-        try new TallyReactive(CHAIN, address(0), address(feed)) { fail(); } catch (bytes memory e) { assertEq(bytes4(e), zero); }
-        try new TallyReactive(CHAIN, address(board), address(0)) { fail(); } catch (bytes memory e) { assertEq(bytes4(e), zero); }
-        try new PaperVault(IPayable(payable(proxy)), address(reactive), PriceFeed(address(0))) { fail(); }
-        catch (bytes memory e) { assertEq(bytes4(e), zero); }
+        try new TallyReactive(CHAIN, DEST, address(0), address(feed)) { fail(); } catch (bytes memory e) { assertEq(bytes4(e), zero); }
+        try new TallyReactive(CHAIN, DEST, address(board), address(0)) { fail(); } catch (bytes memory e) { assertEq(bytes4(e), zero); }
+        try new PaperVault(IPayable(payable(proxy)), address(0)) { fail(); } catch (bytes memory e) { assertEq(bytes4(e), zero); }
     }
 
     function test_the_board_refuses_unknown_actions_and_half_right_levels() public {

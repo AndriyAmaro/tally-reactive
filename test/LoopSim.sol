@@ -54,11 +54,14 @@ contract SystemStub {
 
 /// @title LoopSim
 /// @notice A small stand-in for the Reactive network inside Foundry: events the reactive contract subscribed to are
-///         delivered to react(), and the callbacks it requests are delivered through the proxy, with the first payload
-///         argument set to the reactive contract's address the way the network does it. Repeats until nothing moves.
+///         delivered to react() with the chain their emitter lives on, and the callbacks it requests are delivered
+///         through the proxy, with the first payload argument set to the reactive contract's address the way the
+///         network does it, and only to a contract on the chain the callback names. Repeats until nothing moves.
 abstract contract LoopSim is Test {
     address internal constant SYSTEM = 0x8888888888888888888888888888888888888888;
-    uint256 internal constant CHAIN = 84532; // Base Sepolia
+    uint256 internal constant CHAIN = 84532; // Base Sepolia: every contract, unless placed elsewhere
+    uint256 internal constant DEST = 1301; // Unichain Sepolia
+    mapping(address => uint256) internal chainOf; // where a contract lives, when not on CHAIN
 
     address internal proxy = makeAddr("callbackProxy");
     IReactive internal simReactive;
@@ -90,13 +93,14 @@ abstract contract LoopSim is Test {
             for (uint256 i; i < logs.length; ++i) {
                 if (logs[i].topics.length == 0) continue;
                 _remember(logs[i]);
-                if (!_system().isSubscribed(CHAIN, logs[i].emitter, uint256(logs[i].topics[0]))) continue;
+                if (!_system().isSubscribed(_chainOf(logs[i].emitter), logs[i].emitter, uint256(logs[i].topics[0]))) continue;
                 vm.prank(SYSTEM);
                 simReactive.react(_record(logs[i]));
                 reacted++;
             }
             ISystemContract.CallbackConfiguration_V_1_0[] memory calls = _system().drain();
             for (uint256 i; i < calls.length; ++i) {
+                require(calls[i].chainId == _chainOf(calls[i].recipient), "callback sent to the wrong chain");
                 bytes memory payload = calls[i].payload;
                 bytes32 sender = bytes32(uint256(uint160(address(simReactive))));
                 assembly { mstore(add(payload, 36), sender) } // first argument: 32 (length) + 4 (selector)
@@ -109,6 +113,10 @@ abstract contract LoopSim is Test {
             if (reacted == 0 && calls.length == 0) return;
         }
         revert("loop did not settle in 16 rounds");
+    }
+
+    function _chainOf(address a) internal view returns (uint256) {
+        return chainOf[a] == 0 ? CHAIN : chainOf[a];
     }
 
     function _remember(Vm.Log memory l) internal {
@@ -130,7 +138,7 @@ abstract contract LoopSim is Test {
     }
 
     function _record(Vm.Log memory l) internal view returns (IReactive.LogRecord memory r) {
-        r.chainId = CHAIN;
+        r.chainId = _chainOf(l.emitter);
         r.contractAddress = l.emitter;
         r.topic0 = uint256(l.topics[0]);
         if (l.topics.length > 1) r.topic1 = uint256(l.topics[1]);

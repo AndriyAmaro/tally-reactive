@@ -13,6 +13,7 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-555)](LICENSE)
 
 **[Live proof page](https://tally-reactive-bridge.andrifullstackdev.workers.dev/)** &nbsp;|&nbsp;
+[For the judges](#what-the-judges-asked-for-and-where-it-is) &nbsp;|&nbsp;
 [The 5-second close](#the-5-second-close) &nbsp;|&nbsp;
 [Audit the bridge](#dont-trust-the-bridge-audit-every-range) &nbsp;|&nbsp;
 [Why Reactive Omni](#why-this-needs-reactive-omni) &nbsp;|&nbsp;
@@ -37,6 +38,17 @@
 </picture>
 <br><sub>Drawn from the <a href="https://tally-reactive-bridge.andrifullstackdev.workers.dev/">live proof page</a> (<code>/api/proof</code>); the source is <a href="docs/img/loop.html"><code>docs/img/loop.html</code></a>.</sub>
 </p>
+
+## What the judges asked for, and where it is
+
+| Asked for | Where it is |
+|:--|:--|
+| **Execution**: reactive transactions and callbacks on-chain | 17 real loops since 2026-11-12 (9 positions opened, 8 closed), every step a transaction on Base Sepolia or Lasna: [the closes](#the-5-second-close), [one verdict end to end](#one-verdict-end-to-end), any loop with `python3 tools/trace.py <seq>` or [`?seq=843`](https://tally-reactive-bridge.andrifullstackdev.workers.dev/?seq=843) |
+| **Integration**: the reactive contract does real work | `react()` decides: which verdicts open a position (LONG or SHORT only, no repeat, eight live per symbol at most, none while paused), which range closes one (the ledger's candle rule, stop first), and where coverage has a gap; the vault obeys only its callbacks ([safety rules](#safety-rules-in-the-contracts)) |
+| **Usefulness**: a real problem | an AI agent's verdicts become positions closed seconds after the market touches a level, with no keeper bot and no touch lost between two reports ([why it needs Reactive Omni](#why-this-needs-reactive-omni)) |
+| **Craft**: readable code, a working demo, docs to follow | 45 Foundry tests, 133 of 133 mutants killed, 25 Worker tests, CI on every push; a [live proof page](https://tally-reactive-bridge.andrifullstackdev.workers.dev/), a public [audit of every price](#dont-trust-the-bridge-audit-every-range), every check [reproducible from a clone](#reproduce) |
+| **Every Second Counts**: a working prototype on Base Sepolia | running on its own since 2026-11-12, on real Binance prices ([contracts](#live-on-testnet)) |
+| **Every Second Counts**: latency across the full loop, and why it needs Omni | open 1.0 to 2.6 s after its verdict, close 1.0 to 2.8 s after its range (5 to 14 Base blocks); 4 to 8 s from Binance's trade to the closed position on seven of eight touches ([measured](#measured-not-claimed)) |
 
 ## How it works
 

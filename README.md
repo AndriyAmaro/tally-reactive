@@ -8,8 +8,8 @@
 [![Reactive Omni: Lasna](https://img.shields.io/badge/Reactive%20Omni-Lasna-7b4dc4)](https://lasna.reactscan.net/address/0xD0520576dC13cF7c913563e18A84B521AE07251c)
 [![Destination: Base Sepolia](https://img.shields.io/badge/destination-Base%20Sepolia%20(200%20ms%20blocks)-0052ff)](https://sepolia.basescan.org/address/0x76541B1516d8EF923bcab4A7A19626b498eE8cc9)
 [![CI](https://github.com/AndriyAmaro/tally-reactive/actions/workflows/ci.yml/badge.svg)](https://github.com/AndriyAmaro/tally-reactive/actions/workflows/ci.yml)
-[![Foundry tests: 45 passing](https://img.shields.io/badge/Foundry%20tests-45%20passing-23784a)](#tested-like-it-matters)
-[![Mutants: 133 of 133 killed](https://img.shields.io/badge/mutants-133%2F133%20killed-23784a)](#tested-like-it-matters)
+[![Foundry tests: 48 passing](https://img.shields.io/badge/Foundry%20tests-48%20passing-23784a)](#tested-like-it-matters)
+[![Mutants: 135 of 135 killed](https://img.shields.io/badge/mutants-135%2F135%20killed-23784a)](#tested-like-it-matters)
 [![License: MIT](https://img.shields.io/badge/license-MIT-555)](LICENSE)
 
 **[Live proof page](https://tally-reactive-bridge.andrifullstackdev.workers.dev/)** &nbsp;|&nbsp;
@@ -27,7 +27,7 @@
   <tr><td align="right"><b>5&nbsp;s</b></td><td>median from Binance's first trade at a stop or target to the closed position on Base Sepolia, over the 7 closes the fast watch caught (4 to 8 s); the 8th took 3 minutes, a bridge bug the public audit caught, now fixed</td></tr>
   <tr><td align="right"><b>1.2&nbsp;s</b></td><td>median Reactive loop from a price range on Base Sepolia, through Lasna, to the closed position (8 real closes); opens land 1.0 to 2.6 s after their verdict (10 real opens)</td></tr>
   <tr><td align="right"><b>18&nbsp;/&nbsp;20</b></td><td>price ranges on-chain that match Binance's candles to the 8th decimal, checked by a public script; the other 2 were read before Binance had finished its candles, and the bridge now waits for them</td></tr>
-  <tr><td align="right"><b>133&nbsp;/&nbsp;133</b></td><td>mutants of the five contracts killed by the test suite</td></tr>
+  <tr><td align="right"><b>135&nbsp;/&nbsp;135</b></td><td>mutants of the five contracts killed by the test suite</td></tr>
   <tr><td align="right"><b>8&nbsp;/&nbsp;8</b></td><td>real positions closed on-chain by the AI ledger's own candle rule, the stop checked first: six at their target, two at their stop</td></tr>
 </table>
 
@@ -46,7 +46,7 @@
 | **Execution**: reactive transactions and callbacks on-chain | 18 real loops since 2026-11-12 (10 positions opened, 8 closed), every step a transaction on Base Sepolia or Lasna: [the closes](#the-5-second-close), [one verdict end to end](#one-verdict-end-to-end), any loop with `python3 tools/trace.py <seq>` or [`?seq=843`](https://tally-reactive-bridge.andrifullstackdev.workers.dev/?seq=843) |
 | **Integration**: the reactive contract does real work | `react()` decides: which verdicts open a position (LONG or SHORT only, no repeat, eight live per symbol at most, none while paused), which range closes one (the ledger's candle rule, stop first), and where coverage has a gap; the vault obeys only its callbacks ([safety rules](#safety-rules-in-the-contracts)) |
 | **Usefulness**: a real problem | an AI agent's verdicts become positions closed seconds after the market touches a level, with no keeper bot and no touch lost between two reports ([why it needs Reactive Omni](#why-this-needs-reactive-omni)) |
-| **Craft**: readable code, a working demo, docs to follow | 45 Foundry tests, 133 of 133 mutants killed, 25 Worker tests, CI on every push; a [live proof page](https://tally-reactive-bridge.andrifullstackdev.workers.dev/), a public [audit of every price](#dont-trust-the-bridge-audit-every-range), every check [reproducible from a clone](#reproduce) |
+| **Craft**: readable code, a working demo, docs to follow | 48 Foundry tests, 135 of 135 mutants killed, 26 Worker tests, CI on every push; a [live proof page](https://tally-reactive-bridge.andrifullstackdev.workers.dev/), a public [audit of every price](#dont-trust-the-bridge-audit-every-range), every check [reproducible from a clone](#reproduce) |
 | **Every Second Counts**: a working prototype on Base Sepolia | running on its own since 2026-11-12, on real Binance prices ([contracts](#live-on-testnet)) |
 | **Every Second Counts**: latency across the full loop, and why it needs Omni | open 1.0 to 2.6 s after its verdict, close 1.0 to 2.8 s after its range (5 to 14 Base blocks); 4 to 8 s from Binance's trade to the closed position on seven of eight touches ([measured](#measured-not-claimed)) |
 
@@ -290,19 +290,19 @@ touched inside the same hour, the ledger counts the stop; the vault knows which 
 
 ## Tested like it matters
 
-- **45 Foundry tests** drive the whole loop: verdicts, opens, ranges, closes at the stop and at the target, wicks,
+- **48 Foundry tests** drive the whole loop: verdicts, opens, ranges, closes at the stop and at the target, wicks,
   gaps, pauses, caps, forged logs, repeated callbacks and the candle rule at a level exactly.
 - **[`test/LoopSim.sol`](test/LoopSim.sol) runs an Omni loop inside Foundry.** The official test library is not
   migrated to Omni yet, so the simulator records subscriptions, delivers subscribed events to `react()`, and delivers
   callbacks through the proxy with the first argument set to the reactive contract, the way the network does, until
   the loop settles. It remembers every log, so a test can assert that a flag was raised. Any Omni project can copy it.
-- **Mutation testing: 133 of 133 mutants killed** (the full run: [`docs/mutation.txt`](docs/mutation.txt); a 134th
+- **Mutation testing: 135 of 135 mutants killed** (the full run: [`docs/mutation.txt`](docs/mutation.txt); a 136th
   does not compile). [`tools/mutate.py`](tools/mutate.py) breaks one thing at a time in
   the five contracts (a comparison flipped or loosened, a sign swapped, a condition negated, a guard disabled) and
   checks that a test fails. The first run killed 108 and named 25 survivors: the candle rule at a level exactly,
   levels at the entry, the trigger price reported, forged logs, a repeated callback and four constructor guards that
   a test meant to cover but never reached. Each one has a test now.
-- **25 tests of the Worker's pure logic**, on the first live verdicts and closes.
+- **26 tests of the Worker's pure logic**, on the first live verdicts and closes.
 
 ## Live on testnet
 
@@ -326,13 +326,13 @@ at [`/api/proof`](https://tally-reactive-bridge.andrifullstackdev.workers.dev/ap
 
 ```bash
 git clone --recurse-submodules https://github.com/AndriyAmaro/tally-reactive && cd tally-reactive
-forge test                                          # 45 tests, the full loop included
+forge test                                          # 48 tests, the full loop included
 python3 tools/trace.py 842                          # one verdict through both chains, from public RPCs
 python3 tools/trace.py 841 --deployment base_sepolia-v1   # the first loop, on the retired deployment
 python3 tools/audit_ranges.py                       # every on-chain price range against Binance's candles
 python3 tools/mutate.py src/*.sol                   # mutation testing (run it on a copy: it rewrites files)
 python3 tools/bench.py --net base_sepolia --pings 20     # needs the testnet key: sends pings
-(cd services/bridge-worker && npm ci && npm test)   # the Worker's pure logic (25 tests)
+(cd services/bridge-worker && npm ci && npm test)   # the Worker's pure logic (26 tests)
 ```
 
 Deploy your own: `script/deploy.sh` (board, feed and vault on Base Sepolia, the reactive contract on Lasna, then the

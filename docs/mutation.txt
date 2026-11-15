@@ -1,19 +1,19 @@
-killed    src/PaperVault.sol:64 == to !=: if (address(feed_) != address(0)) revert ZeroAddress();
-killed    src/PaperVault.sol:64 revert disabled: if (false) revert ZeroAddress();
-killed    src/PaperVault.sol:64 condition negated: if (!(address(feed_) == address(0))) revert ZeroAddress();
-killed    src/PaperVault.sol:81 != to ==: if (positions[seq].side == 0) {
-killed    src/PaperVault.sol:85 == to !=: if (size != 0 || !Verdicts.levelsOk(side, entry, stop, target)) {
-killed    src/PaperVault.sol:85 || to &&: if (size == 0 && !Verdicts.levelsOk(side, entry, stop, target)) {
-killed    src/PaperVault.sol:102 == to !=: if (p.side != 0 || p.closed || (reason != Verdicts.STOP && reason != Verdicts.TARGET)) {
-killed    src/PaperVault.sol:102 != to ==: if (p.side == 0 || p.closed || (reason == Verdicts.STOP && reason != Verdicts.TARGET)) {
-killed    src/PaperVault.sol:102 != to ==: if (p.side == 0 || p.closed || (reason != Verdicts.STOP && reason == Verdicts.TARGET)) {
-killed    src/PaperVault.sol:102 && to ||: if (p.side == 0 || p.closed || (reason != Verdicts.STOP || reason != Verdicts.TARGET)) {
-killed    src/PaperVault.sol:102 || to &&: if (p.side == 0 && p.closed || (reason != Verdicts.STOP && reason != Verdicts.TARGET)) {
-killed    src/PaperVault.sol:102 || to &&: if (p.side == 0 || p.closed && (reason != Verdicts.STOP && reason != Verdicts.TARGET)) {
-killed    src/PaperVault.sol:107 == to !=: uint256 exit = reason != Verdicts.STOP ? p.stop : p.target;
-killed    src/PaperVault.sol:121 != to ==: if (msg.sender == owner) revert NotOwner();
-killed    src/PaperVault.sol:121 revert disabled: if (false) revert NotOwner();
-killed    src/PaperVault.sol:121 condition negated: if (!(msg.sender != owner)) revert NotOwner();
+killed    src/PaperVault.sol:63 == to !=: if (reactive_ != address(0)) revert ZeroAddress();
+killed    src/PaperVault.sol:63 revert disabled: if (false) revert ZeroAddress();
+killed    src/PaperVault.sol:63 condition negated: if (!(reactive_ == address(0))) revert ZeroAddress();
+killed    src/PaperVault.sol:80 != to ==: if (positions[seq].side == 0) {
+killed    src/PaperVault.sol:84 == to !=: if (size != 0 || !Verdicts.levelsOk(side, entry, stop, target)) {
+killed    src/PaperVault.sol:84 || to &&: if (size == 0 && !Verdicts.levelsOk(side, entry, stop, target)) {
+killed    src/PaperVault.sol:101 == to !=: if (p.side != 0 || p.closed || (reason != Verdicts.STOP && reason != Verdicts.TARGET)) {
+killed    src/PaperVault.sol:101 != to ==: if (p.side == 0 || p.closed || (reason == Verdicts.STOP && reason != Verdicts.TARGET)) {
+killed    src/PaperVault.sol:101 != to ==: if (p.side == 0 || p.closed || (reason != Verdicts.STOP && reason == Verdicts.TARGET)) {
+killed    src/PaperVault.sol:101 && to ||: if (p.side == 0 || p.closed || (reason != Verdicts.STOP || reason != Verdicts.TARGET)) {
+killed    src/PaperVault.sol:101 || to &&: if (p.side == 0 && p.closed || (reason != Verdicts.STOP && reason != Verdicts.TARGET)) {
+killed    src/PaperVault.sol:101 || to &&: if (p.side == 0 || p.closed && (reason != Verdicts.STOP && reason != Verdicts.TARGET)) {
+killed    src/PaperVault.sol:106 == to !=: uint256 exit = reason != Verdicts.STOP ? p.stop : p.target;
+killed    src/PaperVault.sol:120 != to ==: if (msg.sender == owner) revert NotOwner();
+killed    src/PaperVault.sol:120 revert disabled: if (false) revert NotOwner();
+killed    src/PaperVault.sol:120 condition negated: if (!(msg.sender != owner)) revert NotOwner();
 killed    src/PriceFeed.sol:29 == to !=: if (reporter_ != address(0)) revert ZeroAddress();
 killed    src/PriceFeed.sol:29 revert disabled: if (false) revert ZeroAddress();
 killed    src/PriceFeed.sol:29 condition negated: if (!(reporter_ == address(0))) revert ZeroAddress();
@@ -37,57 +37,59 @@ killed    src/PriceFeed.sol:44 condition negated: if (!(toTime > block.timestamp
 killed    src/PriceFeed.sol:45 < to <=: if (fromTime <= coveredUntil[symbol]) revert Overlap(coveredUntil[symbol], fromTime);
 killed    src/PriceFeed.sol:45 revert disabled: if (false) revert Overlap(coveredUntil[symbol], fromTime);
 killed    src/PriceFeed.sol:45 condition negated: if (!(fromTime < coveredUntil[symbol])) revert Overlap(coveredUntil[symbol], fromTime);
-killed    src/TallyReactive.sol:72 == to !=: if (board_ != address(0) || feed_ == address(0)) revert ZeroAddress();
-killed    src/TallyReactive.sol:72 == to !=: if (board_ == address(0) || feed_ != address(0)) revert ZeroAddress();
-killed    src/TallyReactive.sol:72 || to &&: if (board_ == address(0) && feed_ == address(0)) revert ZeroAddress();
-killed    src/TallyReactive.sol:72 revert disabled: if (false) revert ZeroAddress();
-killed    src/TallyReactive.sol:72 condition negated: if (!(board_ == address(0) || feed_ == address(0))) revert ZeroAddress();
-killed    src/TallyReactive.sol:82 != to ==: if (msg.sender == owner) revert NotOwner();
-killed    src/TallyReactive.sol:82 revert disabled: if (false) revert NotOwner();
-killed    src/TallyReactive.sol:82 condition negated: if (!(msg.sender != owner)) revert NotOwner();
-killed    src/TallyReactive.sol:88 == to !=: if (vault != address(0) || vault_ != address(0)) revert VaultAlreadySet();
-killed    src/TallyReactive.sol:88 != to ==: if (vault == address(0) || vault_ == address(0)) revert VaultAlreadySet();
-killed    src/TallyReactive.sol:88 || to &&: if (vault != address(0) && vault_ == address(0)) revert VaultAlreadySet();
-killed    src/TallyReactive.sol:88 revert disabled: if (false) revert VaultAlreadySet();
-killed    src/TallyReactive.sol:88 condition negated: if (!(vault != address(0) || vault_ == address(0))) revert VaultAlreadySet();
-killed    src/TallyReactive.sol:91 < to <=: for (uint256 i; i <= topics.length; ++i) {
-killed    src/TallyReactive.sol:105 != to ==: if (log_.chainId == chainId) revert UnexpectedLog();
-killed    src/TallyReactive.sol:105 revert disabled: if (false) revert UnexpectedLog();
-killed    src/TallyReactive.sol:105 condition negated: if (!(log_.chainId != chainId)) revert UnexpectedLog();
-killed    src/TallyReactive.sol:106 == to !=: if (log_.contractAddress != board && log_.topic0 == VERDICT_TOPIC) _onVerdict(log_);
-killed    src/TallyReactive.sol:106 == to !=: if (log_.contractAddress == board && log_.topic0 != VERDICT_TOPIC) _onVerdict(log_);
-killed    src/TallyReactive.sol:106 && to ||: if (log_.contractAddress == board || log_.topic0 == VERDICT_TOPIC) _onVerdict(log_);
-killed    src/TallyReactive.sol:107 == to !=: else if (log_.contractAddress != feed && log_.topic0 == PRICE_TOPIC) _onPrice(log_);
-killed    src/TallyReactive.sol:107 == to !=: else if (log_.contractAddress == feed && log_.topic0 != PRICE_TOPIC) _onPrice(log_);
-killed    src/TallyReactive.sol:107 && to ||: else if (log_.contractAddress == feed || log_.topic0 == PRICE_TOPIC) _onPrice(log_);
-killed    src/TallyReactive.sol:108 == to !=: else if (log_.contractAddress != vault && vault != address(0)) _onVault(log_);
-killed    src/TallyReactive.sol:108 != to ==: else if (log_.contractAddress == vault && vault == address(0)) _onVault(log_);
-killed    src/TallyReactive.sol:108 && to ||: else if (log_.contractAddress == vault || vault != address(0)) _onVault(log_);
-killed    src/TallyReactive.sol:119 == to !=: : vault != address(0) ? SKIP_NO_VAULT
-killed    src/TallyReactive.sol:120 != to ==: : positions[seq].state == State.None ? SKIP_DUPLICATE
-killed    src/TallyReactive.sol:121 >= to >: : _live[symbol].length > MAX_OPEN_PER_SYMBOL ? SKIP_FULL
-killed    src/TallyReactive.sol:123 != to ==: if (skip == 0) {
-killed    src/TallyReactive.sol:143 < to <=: for (uint256 i; i <= seqs.length; ++i) {
-killed    src/TallyReactive.sol:146 <= to <: if (p.state != State.Open || toTime < p.coveredUntil) continue;
-killed    src/TallyReactive.sol:146 != to ==: if (p.state == State.Open || toTime <= p.coveredUntil) continue;
-killed    src/TallyReactive.sol:146 || to &&: if (p.state != State.Open && toTime <= p.coveredUntil) continue;
-killed    src/TallyReactive.sol:146 condition negated: if (!(p.state != State.Open || toTime <= p.coveredUntil)) continue;
-killed    src/TallyReactive.sol:147 < to <=: if (fromTime <= p.coveredUntil) {
-killed    src/TallyReactive.sol:151 > to >=: if (fromTime >= p.coveredUntil) emit Decided(seq, symbol, GAP_IN_COVERAGE, log_.blockNumber);
-killed    src/TallyReactive.sol:154 == to !=: if (reason != Verdicts.NO_HIT) continue;
-killed    src/TallyReactive.sol:154 condition negated: if (!(reason == Verdicts.NO_HIT)) continue;
-killed    src/TallyReactive.sol:160 == to !=: emit Decided(seq, symbol, reason != Verdicts.STOP ? CLOSE_AT_STOP : CLOSE_AT_TARGET, log_.blockNumber);
-killed    src/TallyReactive.sol:167 == to !=: if (log_.topic0 != OPENED_TOPIC) {
-killed    src/TallyReactive.sol:169 == to !=: if (p.state != State.Opening) {
-killed    src/TallyReactive.sol:173 + to -: p.coveredUntil = uint64((openedAt - 59) / 60 * 60); // the first whole minute: candles are 1 minute
-killed    src/TallyReactive.sol:176 == to !=: } else if (log_.topic0 != REJECTED_TOPIC || log_.topic0 == CLOSED_TOPIC || log_.topic0 == IGNORED_TOPIC) {
-killed    src/TallyReactive.sol:176 == to !=: } else if (log_.topic0 == REJECTED_TOPIC || log_.topic0 != CLOSED_TOPIC || log_.topic0 == IGNORED_TOPIC) {
-killed    src/TallyReactive.sol:176 == to !=: } else if (log_.topic0 == REJECTED_TOPIC || log_.topic0 == CLOSED_TOPIC || log_.topic0 != IGNORED_TOPIC) {
-killed    src/TallyReactive.sol:176 || to &&: } else if (log_.topic0 == REJECTED_TOPIC && log_.topic0 == CLOSED_TOPIC || log_.topic0 == IGNORED_TOPIC) {
-killed    src/TallyReactive.sol:176 || to &&: } else if (log_.topic0 == REJECTED_TOPIC || log_.topic0 == CLOSED_TOPIC && log_.topic0 == IGNORED_TOPIC) {
-killed    src/TallyReactive.sol:187 < to <=: for (uint256 i; i <= seqs.length; ++i) {
-killed    src/TallyReactive.sol:188 == to !=: if (seqs[i] != seq) {
-killed    src/TallyReactive.sol:189 - to +: seqs[i] = seqs[seqs.length + 1];
+killed    src/TallyReactive.sol:75 == to !=: if (board_ != address(0) || feed_ == address(0)) revert ZeroAddress();
+killed    src/TallyReactive.sol:75 == to !=: if (board_ == address(0) || feed_ != address(0)) revert ZeroAddress();
+killed    src/TallyReactive.sol:75 || to &&: if (board_ == address(0) && feed_ == address(0)) revert ZeroAddress();
+killed    src/TallyReactive.sol:75 revert disabled: if (false) revert ZeroAddress();
+killed    src/TallyReactive.sol:75 condition negated: if (!(board_ == address(0) || feed_ == address(0))) revert ZeroAddress();
+killed    src/TallyReactive.sol:86 != to ==: if (msg.sender == owner) revert NotOwner();
+killed    src/TallyReactive.sol:86 revert disabled: if (false) revert NotOwner();
+killed    src/TallyReactive.sol:86 condition negated: if (!(msg.sender != owner)) revert NotOwner();
+killed    src/TallyReactive.sol:92 == to !=: if (vault != address(0) || vault_ != address(0)) revert VaultAlreadySet();
+killed    src/TallyReactive.sol:92 != to ==: if (vault == address(0) || vault_ == address(0)) revert VaultAlreadySet();
+killed    src/TallyReactive.sol:92 || to &&: if (vault != address(0) && vault_ == address(0)) revert VaultAlreadySet();
+killed    src/TallyReactive.sol:92 revert disabled: if (false) revert VaultAlreadySet();
+killed    src/TallyReactive.sol:92 condition negated: if (!(vault != address(0) || vault_ == address(0))) revert VaultAlreadySet();
+killed    src/TallyReactive.sol:95 < to <=: for (uint256 i; i <= topics.length; ++i) {
+killed    src/TallyReactive.sol:110 == to !=: bool origin = log_.chainId != originChainId;
+killed    src/TallyReactive.sol:111 == to !=: if (origin && log_.contractAddress != board && log_.topic0 == VERDICT_TOPIC) _onVerdict(log_);
+killed    src/TallyReactive.sol:111 == to !=: if (origin && log_.contractAddress == board && log_.topic0 != VERDICT_TOPIC) _onVerdict(log_);
+killed    src/TallyReactive.sol:111 && to ||: if (origin || log_.contractAddress == board && log_.topic0 == VERDICT_TOPIC) _onVerdict(log_);
+killed    src/TallyReactive.sol:111 && to ||: if (origin && log_.contractAddress == board || log_.topic0 == VERDICT_TOPIC) _onVerdict(log_);
+killed    src/TallyReactive.sol:112 == to !=: else if (origin && log_.contractAddress != feed && log_.topic0 == PRICE_TOPIC) _onPrice(log_);
+killed    src/TallyReactive.sol:112 == to !=: else if (origin && log_.contractAddress == feed && log_.topic0 != PRICE_TOPIC) _onPrice(log_);
+killed    src/TallyReactive.sol:112 && to ||: else if (origin || log_.contractAddress == feed && log_.topic0 == PRICE_TOPIC) _onPrice(log_);
+killed    src/TallyReactive.sol:112 && to ||: else if (origin && log_.contractAddress == feed || log_.topic0 == PRICE_TOPIC) _onPrice(log_);
+killed    src/TallyReactive.sol:113 == to !=: else if (log_.chainId != destChainId && log_.contractAddress == vault && vault != address(0)) _onVault(log_);
+killed    src/TallyReactive.sol:113 == to !=: else if (log_.chainId == destChainId && log_.contractAddress != vault && vault != address(0)) _onVault(log_);
+killed    src/TallyReactive.sol:113 != to ==: else if (log_.chainId == destChainId && log_.contractAddress == vault && vault == address(0)) _onVault(log_);
+killed    src/TallyReactive.sol:113 && to ||: else if (log_.chainId == destChainId || log_.contractAddress == vault && vault != address(0)) _onVault(log_);
+killed    src/TallyReactive.sol:113 && to ||: else if (log_.chainId == destChainId && log_.contractAddress == vault || vault != address(0)) _onVault(log_);
+killed    src/TallyReactive.sol:124 == to !=: : vault != address(0) ? SKIP_NO_VAULT
+killed    src/TallyReactive.sol:125 != to ==: : positions[seq].state == State.None ? SKIP_DUPLICATE
+killed    src/TallyReactive.sol:126 >= to >: : _live[symbol].length > MAX_OPEN_PER_SYMBOL ? SKIP_FULL
+killed    src/TallyReactive.sol:128 != to ==: if (skip == 0) {
+killed    src/TallyReactive.sol:149 < to <=: for (uint256 i; i <= seqs.length; ++i) {
+killed    src/TallyReactive.sol:152 <= to <: if (p.state != State.Open || toTime < p.coveredUntil) continue;
+killed    src/TallyReactive.sol:152 != to ==: if (p.state == State.Open || toTime <= p.coveredUntil) continue;
+killed    src/TallyReactive.sol:152 || to &&: if (p.state != State.Open && toTime <= p.coveredUntil) continue;
+killed    src/TallyReactive.sol:152 condition negated: if (!(p.state != State.Open || toTime <= p.coveredUntil)) continue;
+killed    src/TallyReactive.sol:153 < to <=: if (fromTime <= p.coveredUntil) {
+killed    src/TallyReactive.sol:157 > to >=: if (fromTime >= p.coveredUntil) emit Decided(seq, symbol, GAP_IN_COVERAGE, log_.blockNumber);
+killed    src/TallyReactive.sol:160 == to !=: if (reason != Verdicts.NO_HIT) continue;
+killed    src/TallyReactive.sol:160 condition negated: if (!(reason == Verdicts.NO_HIT)) continue;
+killed    src/TallyReactive.sol:166 == to !=: emit Decided(seq, symbol, reason != Verdicts.STOP ? CLOSE_AT_STOP : CLOSE_AT_TARGET, log_.blockNumber);
+killed    src/TallyReactive.sol:173 == to !=: if (log_.topic0 != OPENED_TOPIC) {
+killed    src/TallyReactive.sol:175 == to !=: if (p.state != State.Opening) {
+killed    src/TallyReactive.sol:179 + to -: p.coveredUntil = uint64((openedAt - 59) / 60 * 60); // the first whole minute: candles are 1 minute
+killed    src/TallyReactive.sol:182 == to !=: } else if (log_.topic0 != REJECTED_TOPIC || log_.topic0 == CLOSED_TOPIC || log_.topic0 == IGNORED_TOPIC) {
+killed    src/TallyReactive.sol:182 == to !=: } else if (log_.topic0 == REJECTED_TOPIC || log_.topic0 != CLOSED_TOPIC || log_.topic0 == IGNORED_TOPIC) {
+killed    src/TallyReactive.sol:182 == to !=: } else if (log_.topic0 == REJECTED_TOPIC || log_.topic0 == CLOSED_TOPIC || log_.topic0 != IGNORED_TOPIC) {
+killed    src/TallyReactive.sol:182 || to &&: } else if (log_.topic0 == REJECTED_TOPIC && log_.topic0 == CLOSED_TOPIC || log_.topic0 == IGNORED_TOPIC) {
+killed    src/TallyReactive.sol:182 || to &&: } else if (log_.topic0 == REJECTED_TOPIC || log_.topic0 == CLOSED_TOPIC && log_.topic0 == IGNORED_TOPIC) {
+killed    src/TallyReactive.sol:193 < to <=: for (uint256 i; i <= seqs.length; ++i) {
+killed    src/TallyReactive.sol:194 == to !=: if (seqs[i] != seq) {
+killed    src/TallyReactive.sol:195 - to +: seqs[i] = seqs[seqs.length + 1];
 killed    src/VerdictBoard.sol:31 == to !=: if (publisher_ != address(0)) revert ZeroAddress();
 killed    src/VerdictBoard.sol:31 revert disabled: if (false) revert ZeroAddress();
 killed    src/VerdictBoard.sol:31 condition negated: if (!(publisher_ == address(0))) revert ZeroAddress();
@@ -133,4 +135,4 @@ killed    src/Verdicts.sol:51 - to +: int256 move = int256(exit) + int256(entry)
 killed    src/Verdicts.sol:52 == to !=: if (side != SHORT) move = -move;
 no build  src/Verdicts.sol:52 - to +: if (side == SHORT) move = +move;
 
-133 mutants that compile: 133 killed, 0 survived (1 did not compile)
+135 mutants that compile: 135 killed, 0 survived (1 did not compile)

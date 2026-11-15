@@ -24,11 +24,11 @@
 <br>
 
 <table>
-  <tr><td align="right"><b>5.5&nbsp;s</b></td><td>median from Binance's first trade at a stop or target to the closed position on Base Sepolia, over 8 real closes: seven in 4 to 8 s, one in 3 minutes (a bridge bug the public audit caught, now fixed)</td></tr>
-  <tr><td align="right"><b>1.2&nbsp;s</b></td><td>median Reactive loop from a price range on Base Sepolia, through Lasna, to the closed position (8 real closes); opens land 1.0 to 2.6 s after their verdict (9 real opens)</td></tr>
+  <tr><td align="right"><b>5&nbsp;s</b></td><td>median from Binance's first trade at a stop or target to the closed position on Base Sepolia, over the 7 closes the fast watch caught (4 to 8 s); the 8th took 3 minutes, a bridge bug the public audit caught, now fixed</td></tr>
+  <tr><td align="right"><b>1.2&nbsp;s</b></td><td>median Reactive loop from a price range on Base Sepolia, through Lasna, to the closed position (8 real closes); opens land 1.0 to 2.6 s after their verdict (10 real opens)</td></tr>
   <tr><td align="right"><b>18&nbsp;/&nbsp;20</b></td><td>price ranges on-chain that match Binance's candles to the 8th decimal, checked by a public script; the other 2 were read before Binance had finished its candles, and the bridge now waits for them</td></tr>
   <tr><td align="right"><b>133&nbsp;/&nbsp;133</b></td><td>mutants of the five contracts killed by the test suite</td></tr>
-  <tr><td align="right"><b>8&nbsp;/&nbsp;8</b></td><td>real positions closed by the AI ledger's own candle rule: six at their targets (+200.00 each), two at their stops (-100.00 each)</td></tr>
+  <tr><td align="right"><b>8&nbsp;/&nbsp;8</b></td><td>real positions closed on-chain by the AI ledger's own candle rule, the stop checked first: six at their target, two at their stop</td></tr>
 </table>
 
 <p align="center">
@@ -43,7 +43,7 @@
 
 | Asked for | Where it is |
 |:--|:--|
-| **Execution**: reactive transactions and callbacks on-chain | 17 real loops since 2026-11-12 (9 positions opened, 8 closed), every step a transaction on Base Sepolia or Lasna: [the closes](#the-5-second-close), [one verdict end to end](#one-verdict-end-to-end), any loop with `python3 tools/trace.py <seq>` or [`?seq=843`](https://tally-reactive-bridge.andrifullstackdev.workers.dev/?seq=843) |
+| **Execution**: reactive transactions and callbacks on-chain | 18 real loops since 2026-11-12 (10 positions opened, 8 closed), every step a transaction on Base Sepolia or Lasna: [the closes](#the-5-second-close), [one verdict end to end](#one-verdict-end-to-end), any loop with `python3 tools/trace.py <seq>` or [`?seq=843`](https://tally-reactive-bridge.andrifullstackdev.workers.dev/?seq=843) |
 | **Integration**: the reactive contract does real work | `react()` decides: which verdicts open a position (LONG or SHORT only, no repeat, eight live per symbol at most, none while paused), which range closes one (the ledger's candle rule, stop first), and where coverage has a gap; the vault obeys only its callbacks ([safety rules](#safety-rules-in-the-contracts)) |
 | **Usefulness**: a real problem | an AI agent's verdicts become positions closed seconds after the market touches a level, with no keeper bot and no touch lost between two reports ([why it needs Reactive Omni](#why-this-needs-reactive-omni)) |
 | **Craft**: readable code, a working demo, docs to follow | 45 Foundry tests, 133 of 133 mutants killed, 25 Worker tests, CI on every push; a [live proof page](https://tally-reactive-bridge.andrifullstackdev.workers.dev/), a public [audit of every price](#dont-trust-the-bridge-audit-every-range), every check [reproducible from a clone](#reproduce) |
@@ -69,8 +69,9 @@ checked on-chain.
 </picture>
 </p>
 
-The bridge decides nothing: it copies what the ledger sealed and the candles the exchange printed, and every range it
-sends can be [audited against Binance](#dont-trust-the-bridge-audit-every-range). Opening and closing are decided
+The bridge decides no outcome: it copies what the ledger sealed and the candles the exchange printed, and every range
+it sends can be [audited against Binance](#dont-trust-the-bridge-audit-every-range). What it does set is the timing
+(when a range goes out, and so most of the seconds from a trade to its close). Opening and closing are decided
 on-chain, by `TallyReactive`, from events.
 
 ## The 5-second close
@@ -143,10 +144,17 @@ level between the sealing and the open (low 82.94, high 83.92), so opening it la
   outcomes in private; here every input is public and auditable, and the decision is code on Lasna.
 - **Fast enough to act on a market.** Omni runs `react()` about a second after the origin event, with instant
   finality, so the real loops on Base Sepolia land in 5 to 14 blocks: an open 1.0 to 2.6 s after its verdict, a close
-  1.0 to 2.8 s after its range (17 loops so far). On seven of the first eight real touches, the positions closed 4
+  1.0 to 2.8 s after its range (18 loops so far). On seven of the first eight real touches, the positions closed 4
   to 8 seconds (median 5) after Binance first traded at the level, and most of that was the time to see the trade, not the chain.
 - **Driven by events, with no polling.** Verdicts, ranges and the vault's own confirmations are events; the reactive
   contract keeps its view of each position in step with the vault from them.
+- **Why not a keeper contract on Base?** Here the feed and the vault share Base Sepolia, so the fair comparison is a
+  contract that checks the candle rule inside `PriceFeed.report()`: the same trust, and about a second faster. What
+  the reactive contract adds is a decision that lives apart from both. It reads the board, the feed and the vault's own
+  confirmations as events, keeps its view of every position in step with them, and the vault takes orders from
+  nothing else; neither the feed nor the vault knows the other exists, and a vault on another chain Reactive reaches
+  would be served the same way, with no bridge. We kept one chain to measure the loop on Base's 200 ms blocks; the
+  second it costs is in the table below.
 
 ## What the first live run taught us
 
@@ -232,7 +240,7 @@ blocks and transactions on the proof page:
 
 | Loop | Loops | Blocks | Seconds | Median |
 |:--|--:|--:|--:|--:|
-| verdict sealed to position opened | 9 | 5 to 13 | 1.0 to 2.6 s | 1.8 s |
+| verdict sealed to position opened | 10 | 5 to 13 | 1.0 to 2.6 s | 1.8 s |
 | range on-chain to position closed | 8 | 5 to 14 | 1.0 to 2.8 s | 1.2 s |
 
 Before the first verdict, a synthetic probe (`src/probe`: a ping on Base Sepolia, `react()` on Lasna, a pong
@@ -338,25 +346,6 @@ dossierHash)` once per decision, with a strictly increasing `seq`, an action (0 
 8-decimal prices and the SHA-256 of whatever document justifies the decision. The board refuses levels on the wrong
 side of the entry; the reactive contract applies the risk rules, opens the position and closes it on the price ranges.
 In the Worker, `pendingDossiers` and `publishArgs` are the only code that reads Tally Desk's ledger.
-
-## How it fits the three tracks
-
-- **Every Second Counts** (this entry's track): a stop or target closes about a second after the range reaches Base
-  Sepolia, measured loop by loop; near a level, the fast watch puts that range on-chain seconds after Binance trades at
-  the level (4 to 8 seconds, median 5, from the trade to the closed position on seven of the first eight touches); and
-  no touch is lost between reports, because a range holds every price in its window, which anyone can audit against
-  Binance (the audit caught two early fast ranges that missed a price; the bridge now waits for settled candles).
-- **Reactive Meets AI**: the decisions come from open-weight models (bull and bear analysts, a checker, a judge; 24
-  model calls by 6 models for dossier 842, $0.049), sealed with their receipts; the reactive contract acts on them,
-  and each execution points back to the dossier. The proof page shows each side's case and the rulings, and recomputes
-  the dossier's hash (SHA-256 of RFC 8785 canonical JSON) in the visitor's browser to match it with the hash in the
-  verdict's transaction.
-- **Set It and Forget It**: it runs by itself. The agent seals verdicts about three times a day, the Worker carries
-  them within 5 minutes and the ranges every minute, and the reactive contract does the rest. Every 10 minutes the
-  Worker also covers any debt and refills the reactive contract (lREACT) and the vault (ETH) when they run low, so a
-  contract never stops being served for lack of funds, the failure that stopped v1 for a night (v2 was funded with
-  enough that the page still counts 0 refills). The page keeps the record: bridge runs and
-  failures, verdicts carried, reactive transactions, callbacks, ranges, refills.
 
 ## Repository map
 

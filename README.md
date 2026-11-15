@@ -98,8 +98,8 @@ The proof page keeps this table live, with every close since the deployment and 
 ### One verdict, end to end
 
 Dossier 842 of the ledger: SHORT SOLUSDT, entry 83.68, stop 85.005357, target 81.029287, size 75.45139742. From the
-sealed verdict to the closed position (`python3 tools/trace.py 842` prints the verdict's steps; the range is on the
-proof page):
+sealed verdict to the closed position (`python3 tools/trace.py 842` prints the same steps from public RPCs, and the
+proof page opens this loop at [`?seq=842`](https://tally-reactive-bridge.andrifullstackdev.workers.dev/?seq=842)):
 
 | Chain | Block | Step | Transaction |
 |:--|--:|:--|:--|

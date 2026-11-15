@@ -6,13 +6,16 @@
   python3 tools/trace.py 841 --deployment base_sepolia-v1     a verdict of the first (retired) deployment
 
 Steps: VerdictSealed on the board (Base Sepolia) -> Decided on TallyReactive (Lasna, one per react) ->
-PositionOpened / PositionClosed / OpenRejected / CloseIgnored on the vault (Base Sepolia). Each line carries the
-transaction hash and block, and the loop time in destination blocks where the vault recorded it.
+PositionOpened / PositionClosed / OpenRejected / CloseIgnored on the vault (Base Sepolia), plus the PriceRange on the
+feed that a close decision answers. Each line carries the transaction hash and block, and the loop time in
+destination blocks where the vault recorded it.
 """
 import argparse
 import json
 import subprocess
 import urllib.request
+from datetime import datetime, timezone
+from decimal import Decimal
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -33,6 +36,7 @@ EVENTS = {
     "OpenRejected(uint256,bytes32,uint8)": "open rejected",
     "PositionClosed(uint256,bytes32,uint8,uint256,uint256,int256,uint256,uint256)": "position closed",
     "CloseIgnored(uint256,bytes32)": "close ignored",
+    "PriceRange(bytes32,uint256,uint256,uint256,uint256,uint256,bytes32)": "price range",
 }
 def keccak_topic(signature: str) -> str:
     """Event topic: Keccak-256 of the signature (hashlib's sha3_256 is NIST SHA-3, a different hash)."""
@@ -40,6 +44,7 @@ def keccak_topic(signature: str) -> str:
 
 
 TOPIC = {keccak_topic(sig): name for sig, name in EVENTS.items()}
+PRICE_RANGE = next(t for t, name in TOPIC.items() if name == "price range")
 
 
 def rpc(net: str, method: str, params: list):
@@ -71,6 +76,25 @@ def logs(net: str, address: str, seq: int, from_block: int) -> list[dict]:
     return out
 
 
+def price(v: int) -> str:
+    """An 8-decimal price, exact, without trailing zeros."""
+    return f"{Decimal(v) / 10**8:f}".rstrip("0").rstrip(".")
+
+
+def price_ranges(net: str, feed: str, symbol: str, block: int) -> list[dict]:
+    """The symbol's PriceRange in the origin block a close decision answers: the prices that closed the position."""
+    out = []
+    for lg in rpc(net, "eth_getLogs", [{"address": feed, "fromBlock": hex(block), "toBlock": hex(block),
+                                        "topics": [PRICE_RANGE, symbol]}]):
+        low, high, _, t0, t1, source = words(lg["data"])
+        span = " to ".join(datetime.fromtimestamp(t, timezone.utc).strftime("%m-%d %H:%M:%S") for t in (t0, t1))
+        name = bytes.fromhex(format(source, "064x")).rstrip(b"\0").decode()
+        out.append({"chain": net, "event": "price range", "block": block, "tx": lg["transactionHash"],
+                    "link": EXPLORER[net] + lg["transactionHash"],
+                    "what": f"low {price(low)}, high {price(high)}, {name}, {span} UTC"})
+    return out
+
+
 def trace(seq: int, deployment: str = "base_sepolia") -> list[dict]:
     dep = json.loads((ROOT / f"deployments/{deployment}.json").read_text())
     net = dep["chain"]
@@ -84,6 +108,8 @@ def trace(seq: int, deployment: str = "base_sepolia") -> list[dict]:
             if name == "decided":
                 step["what"] = WHAT.get(int(lg["topics"][3], 16), "?")
                 step["origin_block"] = w[0]  # the block on the origin chain whose event this decision answers
+                if step["what"].startswith("close at"):
+                    steps += price_ranges(net, dep["feed"], lg["topics"][2], w[0])
             elif name == "position opened":
                 step["loop_blocks"] = w[6] - w[5]  # openedBlock - verdictBlock, in both versions of the event
             elif name == "position closed":

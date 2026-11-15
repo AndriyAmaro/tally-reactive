@@ -237,7 +237,7 @@ const EXPLORER = { base: "https://sepolia.basescan.org/", lasna: "https://lasna.
 const CHAIN = { base: "Base Sepolia", lasna: "Reactive Lasna" };
 const STALE_S = 300;
 let proof = null;
-let selected = null;
+let selected = Number(new URLSearchParams(location.search).get("seq")) || null; // ?seq=843 opens that dossier's loop
 
 function el(tag, props, ...kids) {
   const node = document.createElement(tag);
@@ -464,6 +464,7 @@ function renderFresh() {
 
 function select(seq) {
   selected = seq;
+  history.replaceState(null, "", `?seq=${seq}`); // the address links to this loop
   renderLoop(); renderAi(); renderVerdicts();
   document.getElementById("loop-title").scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
 }

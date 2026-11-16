@@ -25,7 +25,8 @@ ROOT = Path(__file__).resolve().parent.parent
 # publicnode first (sepolia.base.org caps getLogs at 200 blocks); some of its nodes drop old logs ("pruned history
 # unavailable"), and Tenderly's public gateway answers then
 RPCS = ["https://base-sepolia-rpc.publicnode.com", "https://base-sepolia.gateway.tenderly.co"]
-BINANCE = "https://api.binance.com/api/v3/klines"
+# api.binance.com answers 451 to US addresses; Binance's public market-data mirror serves them the same candles, slower
+BINANCE = ["https://api.binance.com/api/v3/klines", "https://data-api.binance.vision/api/v3/klines"]
 # keccak256("PriceRange(bytes32,uint256,uint256,uint256,uint256,uint256,bytes32)")
 PRICE_RANGE = "0xc04ca0147fa89b63f20695f1e2083ad059659e9be6053dedd29e441dcd8d1440"
 MINUTE = 60
@@ -55,6 +56,15 @@ def get(url: str):
     return json.load(urllib.request.urlopen(req, timeout=30))
 
 
+def binance(query: str):
+    for base in BINANCE:
+        try:
+            return get(f"{base}?{query}")
+        except (OSError, ValueError) as err:
+            error = err
+    raise RuntimeError(f"Binance klines: {error}")
+
+
 def words(data: str) -> list[int]:
     d = data[2:]
     return [int(d[i:i + 64], 16) for i in range(0, len(d), 64)]
@@ -80,7 +90,7 @@ def klines(symbol: str, interval: str, start: int, end: int) -> list[dict]:
     """Candles with open time in [start, end), as {t, l, h, c} with 8-decimal integer prices."""
     out, step = [], 1 if interval == "1s" else MINUTE
     while start < end:
-        rows = get(f"{BINANCE}?symbol={symbol}&interval={interval}&startTime={start * 1000}&endTime={end * 1000 - 1}&limit=1000")
+        rows = binance(f"symbol={symbol}&interval={interval}&startTime={start * 1000}&endTime={end * 1000 - 1}&limit=1000")
         if not rows:
             break
         fixed = lambda s: int(Decimal(s) * 100_000_000)

@@ -25,7 +25,7 @@
 <br>
 
 <table>
-  <tr><td align="right"><b>5&nbsp;s</b></td><td>median from Binance's first trade at a stop or target to the closed position on Base Sepolia, over the 7 closes the fast watch caught (4 to 8 s); the 8th took 3 minutes, a bridge bug the public audit caught, now fixed</td></tr>
+  <tr><td align="right"><b>5.5&nbsp;s</b></td><td>median from Binance's first trade at a stop or target to the closed position on Base Sepolia, over all 8 real closes (the figure the live proof page computes): seven took 4 to 8 s; the eighth took 3 minutes, a bridge bug the public audit caught, now fixed</td></tr>
   <tr><td align="right"><b>4%&nbsp;/&nbsp;25%</b></td><td>of its planned gain a take-profit gives back when it closes 5 minutes after the touch (median / one in ten), measured on 173 real touches of the AI desk's targets; closed 5 seconds after, the median keeps it all (<a href="#what-the-seconds-are-worth">what the seconds are worth</a>)</td></tr>
   <tr><td align="right"><b>1.2&nbsp;s</b></td><td>median Reactive loop from a price range on Base Sepolia, through Lasna, to the closed position (8 real closes); opens land 1.0 to 2.6 s after their verdict (10 real opens)</td></tr>
   <tr><td align="right"><b>18&nbsp;/&nbsp;20</b></td><td>price ranges on-chain that match Binance's candles to the 8th decimal, checked by a public script; the other 2 were read before Binance had finished its candles, and the bridge now waits for them</td></tr>
@@ -80,7 +80,9 @@ on-chain, by `TallyReactive`, from events.
 
 The first two positions reached their targets within 17 seconds of each other on 2026-11-12, four more on
 2026-11-14, and two hit their stops on 2026-11-15; the fast watch caught seven of the eight. Times are Binance's
-one-second candles (the first second that traded at the level) and Base Sepolia block times:
+one-second candles (the first second that traded at the level) and Base Sepolia block times. The clock starts at a
+trade on a real market, not at a swap in a test pool: from the range landing on-chain to the closed position took 1
+to 3 seconds; the rest is the time it takes to see the trade.
 
 | Dossier | Level | First trade at the level | Range on-chain | Position closed | Trade to close |
 |:--|--:|:--|:--|:--|--:|

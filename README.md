@@ -25,12 +25,12 @@
 <br>
 
 <table>
-  <tr><td align="right"><b>5.5&nbsp;s</b></td><td>median from Binance's first trade at a stop or target to the closed position on Base Sepolia, over all 8 real closes (the figure the live proof page computes): seven took 4 to 8 s; the eighth took 3 minutes, a bridge bug the public audit caught, now fixed</td></tr>
+  <tr><td align="right"><b>5.5&nbsp;s</b></td><td>median from Binance's first trade at a stop or target to the closed position on Base Sepolia, over the 8 closes the fast watch caught, 4 to 8 s each (the figure the live proof page computes); a ninth waited 3 minutes for the minute cron, a bridge bug the public audit caught, now fixed</td></tr>
   <tr><td align="right"><b>4%&nbsp;/&nbsp;25%</b></td><td>of its planned gain a take-profit gives back when it closes 5 minutes after the touch (median / one in ten), measured on 173 real touches of the AI desk's targets; closed 5 seconds after, the median keeps it all (<a href="#what-the-seconds-are-worth">what the seconds are worth</a>)</td></tr>
-  <tr><td align="right"><b>1.2&nbsp;s</b></td><td>median Reactive loop from a price range on Base Sepolia, through Lasna, to the closed position (8 real closes); opens land 1.0 to 2.6 s after their verdict (10 real opens)</td></tr>
+  <tr><td align="right"><b>1.2&nbsp;s</b></td><td>median Reactive loop from a price range on Base Sepolia, through Lasna, to the closed position (9 real closes); opens land 1.0 to 2.6 s after their verdict (11 real opens)</td></tr>
   <tr><td align="right"><b>18&nbsp;/&nbsp;20</b></td><td>price ranges on-chain that match Binance's candles to the 8th decimal, checked by a public script; the other 2 were read before Binance had finished its candles, and the bridge now waits for them</td></tr>
   <tr><td align="right"><b>135&nbsp;/&nbsp;135</b></td><td>mutants of the five contracts killed by the test suite</td></tr>
-  <tr><td align="right"><b>8&nbsp;/&nbsp;8</b></td><td>real positions closed on-chain by the AI ledger's own candle rule, the stop checked first: six at their target, two at their stop</td></tr>
+  <tr><td align="right"><b>9&nbsp;/&nbsp;9</b></td><td>real positions closed on-chain by the AI ledger's own candle rule, the stop checked first: six at their target, three at their stop</td></tr>
 </table>
 
 <p align="center">
@@ -45,12 +45,12 @@
 
 | Asked for | Where it is |
 |:--|:--|
-| **Execution**: reactive transactions and callbacks on-chain | 18 real loops since 2026-11-12 (10 positions opened, 8 closed), every step a transaction on Base Sepolia or Lasna: [the closes](#the-5-second-close), [one verdict end to end](#one-verdict-end-to-end), any loop with `python3 tools/trace.py <seq>` or [`?seq=843`](https://tally-reactive-bridge.andrifullstackdev.workers.dev/?seq=843) |
+| **Execution**: reactive transactions and callbacks on-chain | 20 real loops since 2026-11-12 (11 positions opened, 9 closed), every step a transaction on Base Sepolia or Lasna: [the closes](#the-5-second-close), [one verdict end to end](#one-verdict-end-to-end), any loop with `python3 tools/trace.py <seq>` or [`?seq=843`](https://tally-reactive-bridge.andrifullstackdev.workers.dev/?seq=843) |
 | **Integration**: the reactive contract does real work | `react()` decides: which verdicts open a position (LONG or SHORT only, no repeat, eight live per symbol at most, none while paused), which range closes one (the ledger's candle rule, stop first), and where coverage has a gap; the vault obeys only its callbacks ([safety rules](#safety-rules-in-the-contracts)) |
 | **Usefulness**: a real problem | an AI agent's verdicts become positions closed seconds after the market touches a level, with no keeper bot and no touch lost between two reports ([why it needs Reactive Omni](#why-this-needs-reactive-omni)) |
 | **Craft**: readable code, a working demo, docs to follow | 48 Foundry tests, 135 of 135 mutants killed, 26 Worker tests, CI on every push; a [live proof page](https://tally-reactive-bridge.andrifullstackdev.workers.dev/), a public [audit of every price](#dont-trust-the-bridge-audit-every-range), every check [reproducible from a clone](#reproduce) |
 | **Every Second Counts**: a working prototype on Base Sepolia | running on its own since 2026-11-12, on real Binance prices ([contracts](#live-on-testnet)) |
-| **Every Second Counts**: latency across the full loop, and why it needs Omni | open 1.0 to 2.6 s after its verdict, close 1.0 to 2.8 s after its range (5 to 14 Base blocks); 4 to 8 s from Binance's trade to the closed position on seven of eight touches ([measured](#measured-not-claimed)); what those seconds are worth, on 556 touches of the desk's levels: a take-profit 5 minutes late gives back a median 4% of its gain ([replayed](#what-the-seconds-are-worth)) |
+| **Every Second Counts**: latency across the full loop, and why it needs Omni | open 1.0 to 2.6 s after its verdict, close 1.0 to 2.8 s after its range (5 to 14 Base blocks); 4 to 8 s from Binance's trade to the closed position on eight of nine touches ([measured](#measured-not-claimed)); what those seconds are worth, on 556 touches of the desk's levels: a take-profit 5 minutes late gives back a median 4% of its gain ([replayed](#what-the-seconds-are-worth)) |
 
 ## How it works
 
@@ -86,7 +86,7 @@ on-chain, by `TallyReactive`, from events.
 ## The 5-second close
 
 The first two positions reached their targets within 17 seconds of each other on 2026-11-12, four more on
-2026-11-14, and two hit their stops on 2026-11-15; the fast watch caught seven of the eight. Times are Binance's
+2026-11-14, two hit their stops on 2026-11-15, and one more on 2026-11-16; the fast watch caught eight of the nine. Times are Binance's
 one-second candles (the first second that traded at the level) and Base Sepolia block times. The clock starts at a
 trade on a real market, not at a swap in a test pool: from the range landing on-chain to the closed position took 1
 to 3 seconds; the rest is the time it takes to see the trade.
@@ -101,6 +101,7 @@ to 3 seconds; the rest is the time it takes to see the trade.
 | 847 SHORT SOLUSDT | target 72.72 | 11-14 16:12:16, low 72.70 | 16:12:18 ([`0xc34e5484…`](https://sepolia.basescan.org/tx/0xc34e54841aabf9b179a35e540c44b29750d06bc3b17cffefa806205297ff2b5f)) | 16:12:21 ([`0x5ef65b54…`](https://sepolia.basescan.org/tx/0x5ef65b54811c41648af6212943566f9b4ec534e942853a885adc26f1034869a5)) | **5 s** |
 | 849 SHORT SOLUSDT | stop 70.54 | 11-15 02:15:54, high 70.55 | 02:16:01 ([`0x56d82930…`](https://sepolia.basescan.org/tx/0x56d82930b422f73132774e82002643b83e792a918cb582a536086916fa0e03a0)) | 02:16:02 ([`0x002a4e1e…`](https://sepolia.basescan.org/tx/0x002a4e1ee30200ebf9fbd6b3ae6e268a8f932ba2db24c1aa5b0b0b8ab83939e2)) | **8 s** |
 | 848 SHORT ETHUSDT | stop 1,823.69 | 11-15 03:01:26, high 1,824.06 | 03:01:31 ([`0x4d76e553…`](https://sepolia.basescan.org/tx/0x4d76e553830f98566875197874212bff7c1ed71b1e8a37667c92d425afcd6f90)) | 03:01:32 ([`0xb973e564…`](https://sepolia.basescan.org/tx/0xb973e5642fd2feabe308ed07b6799a2c663d4b14439f4bad7be75a0ef7f58306)) | **6 s** |
+| 851 SHORT ETHUSDT | stop 1,847.04 | 11-16 14:33:31, high 1,847.08 | 14:33:35 ([`0x3195f458…`](https://sepolia.basescan.org/tx/0x3195f4587685fb54230fef1f37ab21a62130f34907a9ae4dbb2254b85acbd17c)) | 14:33:37 ([`0xd89c49b1…`](https://sepolia.basescan.org/tx/0xd89c49b1e78b17afd8e518718389ef721d2628ba8f89dcb6581d48d38e1fa2c4)) | **6 s** |
 
 Close 846 is the one miss, and the bug was mine. The fast watch saw Binance trade at the target at 16:11:59 and sent a
 range ([`0x82a283df…`](https://sepolia.basescan.org/tx/0x82a283df2dc9042b1de778d1a0caf57398acd684f771a8159844ba55f1f136d9))
@@ -109,7 +110,8 @@ two seconds later, but it read the last minute's candle before Binance had finis
 afterwards, Binance kept changing one-second candles for up to 1.5 s after they closed (124 of 771 younger reads, none
 of 2,979 older ones). Since commit `047990a` the fast watch reads a second 2 s after it closes, which adds about two
 seconds to a close, and it never sends a range without the touch it saw. Closes 848 and 849, the first two after the
-fix and the first two at a stop, took 6 and 8 seconds, and their ranges match Binance.
+fix and the first two at a stop, took 6 and 8 seconds, and their ranges match Binance. Close 851, the third stop,
+took 6.
 
 > [!NOTE]
 > Bitcoin traded below 843's target for **two seconds** (13:09:48 and 13:09:49) and was back above it at 13:09:50. A
@@ -189,8 +191,8 @@ move as the desk adds verdicts.
   outcomes in private; here every input is public and auditable, and the decision is code on Lasna.
 - **Fast enough to act on a market.** Omni runs `react()` about a second after the origin event, with instant
   finality, so the real loops on Base Sepolia land in 5 to 14 blocks: an open 1.0 to 2.6 s after its verdict, a close
-  1.0 to 2.8 s after its range (18 loops so far). On seven of the first eight real touches, the positions closed 4
-  to 8 seconds (median 5) after Binance first traded at the level, and most of that was the time to see the trade, not the chain.
+  1.0 to 2.8 s after its range (20 loops so far). On eight of the nine real touches, the positions closed 4
+  to 8 seconds (median 5.5) after Binance first traded at the level, and most of that was the time to see the trade, not the chain.
   On the previous version's ~7 s blocks, a block or two of waiting would push that exit toward 15 s: by then 60% of the
   desk's touches were over, and one take-profit exit in ten gave back 9.6% of its gain instead of 5.7%
   ([what the seconds are worth](#what-the-seconds-are-worth)).
@@ -288,8 +290,8 @@ blocks and transactions on the proof page:
 
 | Loop | Loops | Blocks | Seconds | Median |
 |:--|--:|--:|--:|--:|
-| verdict sealed to position opened | 10 | 5 to 13 | 1.0 to 2.6 s | 1.8 s |
-| range on-chain to position closed | 8 | 5 to 14 | 1.0 to 2.8 s | 1.2 s |
+| verdict sealed to position opened | 11 | 5 to 13 | 1.0 to 2.6 s | 1.8 s |
+| range on-chain to position closed | 9 | 5 to 14 | 1.0 to 2.8 s | 1.2 s |
 
 Before the first verdict, a synthetic probe (`src/probe`: a ping on Base Sepolia, `react()` on Lasna, a pong
 callback, no business logic) measured the bare loop with `tools/bench.py`, which records the three transaction
@@ -301,8 +303,8 @@ hashes of every loop in [`bench/`](bench/):
 
 On Base Sepolia, with 200 ms blocks, the probe's loop lands in 5 to 11 blocks and the real ones in 5 to 14. Once a
 range that touches a level reaches the chain, the close follows in about a second, with no keeper bot. Near a level,
-the fast watch sends that range a few seconds after Binance trades at it: on seven of the first eight live touches, 2 to 7
-seconds, and **4 to 8 seconds (median 5) from the trade to the closed position**. Farther away, the minute cron sends it within a
+the fast watch sends that range a few seconds after Binance trades at it: on eight of the nine live touches, 2 to 7
+seconds, and **4 to 8 seconds (median 5.5) from the trade to the closed position**. Farther away, the minute cron sends it within a
 minute or two of the touch. The proof page keeps a running table of every close with its seconds.
 
 **Cost of one position:** four reactive transactions (verdict, open confirmed, range at a level, close confirmed) and

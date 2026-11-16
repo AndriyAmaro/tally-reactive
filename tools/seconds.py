@@ -5,11 +5,12 @@ For each LONG or SHORT verdict in Tally Desk's public ledger it finds the first 
 the target (the stop first when one second reached both, the ledger's rule), then measures two things:
 
   - how long the level stayed tradeable: consecutive seconds whose candle still reached it;
-  - what closing late would cost: the last trade 5 s, 1 min, 5 min and 15 min after the touch, against the level, in
+  - what closing late would cost: the last trade 5 s, 15 s, 1 min, 5 min and 15 min after the touch, against the level, in
     basis points and as a share of the move the verdict planned (entry to target, or entry to stop). Positive means a
     market exit at that moment fills worse than the level: a target gives back part of its gain, a stop loses more.
 
-5 s is this project's median from Binance's trade to the closed position; one minute and five minutes are the usual
+5 s is this project's median from Binance's trade to the closed position; 15 s is about where the same exit would land
+if Reactive waited a ~7 s block or two, as on its previous version; one minute and five minutes are the usual
 cadences of a keeper or cron job that polls. Standard library only, public endpoints only, no key.
 
   python3 tools/seconds.py                        the whole public ledger (about a minute)
@@ -29,7 +30,7 @@ from decimal import Decimal
 LEDGER = "https://raw.githubusercontent.com/AndriyAmaro/tally-desk/otari/ledger/ledger.jsonl"
 # api.binance.com answers 451 to US addresses; Binance's public market-data mirror serves them the same candles, slower
 BINANCE = ["https://api.binance.com/api/v3/klines", "https://data-api.binance.vision/api/v3/klines"]
-DELAYS = (5, 60, 300, 900)
+DELAYS = (5, 15, 60, 300, 900)
 MINUTE = 60
 
 

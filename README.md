@@ -50,7 +50,7 @@
 | **Usefulness**: a real problem | an AI agent's verdicts become positions closed seconds after the market touches a level, with no keeper bot and no touch lost between two reports ([why it needs Reactive Omni](#why-this-needs-reactive-omni)) |
 | **Craft**: readable code, a working demo, docs to follow | 48 Foundry tests, 135 of 135 mutants killed, 26 Worker tests, CI on every push; a [live proof page](https://tally-reactive-bridge.andrifullstackdev.workers.dev/), a public [audit of every price](#dont-trust-the-bridge-audit-every-range), every check [reproducible from a clone](#reproduce) |
 | **Every Second Counts**: a working prototype on Base Sepolia | running on its own since 2026-11-12, on real Binance prices ([contracts](#live-on-testnet)) |
-| **Every Second Counts**: latency across the full loop, and why it needs Omni | open 1.0 to 2.6 s after its verdict, close 1.0 to 2.8 s after its range (5 to 14 Base blocks); 4 to 8 s from Binance's trade to the closed position on seven of eight touches ([measured](#measured-not-claimed)); what those seconds are worth, on 555 touches of the desk's levels: a take-profit 5 minutes late gives back a median 4% of its gain ([replayed](#what-the-seconds-are-worth)) |
+| **Every Second Counts**: latency across the full loop, and why it needs Omni | open 1.0 to 2.6 s after its verdict, close 1.0 to 2.8 s after its range (5 to 14 Base blocks); 4 to 8 s from Binance's trade to the closed position on seven of eight touches ([measured](#measured-not-claimed)); what those seconds are worth, on 556 touches of the desk's levels: a take-profit 5 minutes late gives back a median 4% of its gain ([replayed](#what-the-seconds-are-worth)) |
 
 ## How it works
 
@@ -148,29 +148,32 @@ level between the sealing and the open (low 82.94, high 83.92), so opening it la
 
 A paper position closes at its level by the ledger's rule, however late the close comes. A real exit would not: it
 fills at whatever the market trades when the order lands. To put a number on the seconds, `tools/seconds.py` replays
-every stop and target the AI desk has set since 2026-10-17 against Binance's one-second candles: 557 verdicts, 555
-touches (173 targets, 382 stops). For each touch it finds the first second Binance traded at the level, then reads the
-market 5 seconds later (this project's median close), 1 and 5 minutes later (the usual cadences of a keeper or a cron
+every stop and target the AI desk has set since 2026-10-17 against Binance's one-second candles: 558 verdicts, 556
+touches (173 targets, 383 stops). For each touch it finds the first second Binance traded at the level, then reads the
+market 5 seconds later (this project's median close), 15 seconds later (about where the same exit would land
+if Reactive waited a ~7 s block or two, as on its previous version), 1 and 5 minutes later (the usual cadences of a keeper or a cron
 job that polls), and 15 minutes later.
 
 | Exit after the touch | Target: gain given back, median | one in ten, at least | Stop: loss beyond the plan, median | one in ten, at least |
 |:--|--:|--:|--:|--:|
 | 5 s | -0.4% | 5.7% | 1.1% | 8.3% |
+| 15 s | -0.5% | 9.6% | 0.9% | 12.8% |
 | 1 min | 2.2% | 17.6% | -1.2% | 16.2% |
-| 5 min | 4.1% | 25.4% | -3.8% | 23.4% |
-| 15 min | 9.3% | 30.3% | -7.7% | 37.2% |
+| 5 min | 4.1% | 25.4% | -3.8% | 24.0% |
+| 15 min | 9.3% | 30.3% | -7.6% | 37.1% |
 
 Shares are of the move the verdict planned: entry to target (a median 183 basis points) or entry to stop (102).
 Negative means the exit would have filled better than the level.
 
 - **Touches are brief.** The price stayed at or beyond the level for a median of 8 seconds; 42% of touches lasted 5
-  seconds or less, and 84% a minute or less. Bitcoin's touch of 843's target lasted two.
+  seconds or less, 60% 15 seconds or less, and 84% a minute or less. Bitcoin's touch of 843's target lasted two.
 - **A late take-profit gives the profit back.** Closed 5 seconds after the touch, the median target exit keeps all of
   its planned gain. A keeper that looks once a minute gives back a median 2.2% of it, one that looks every 5 minutes
-  4.1%, and one exit in ten gives back a quarter or more.
+  4.1%, and one exit in ten gives back a quarter or more. Even 15 seconds late, one exit in ten gives back 9.6%, against
+  5.7% at 5 seconds.
 - **A late stop-loss is a gamble.** The median stop exit does not get worse with time (prices often bounce off a
-  stop), but the bad tail grows: one exit in ten loses at least 8% more than planned after 5 seconds, 16% after a
-  minute, 23% after five.
+  stop), but the bad tail grows: one exit in ten loses at least 8% more than planned after 5 seconds, 13% after 15,
+  16% after a minute, 24% after five.
 
 `python3 tools/seconds.py` reruns it from the public ledger and Binance's public candles in about a minute; the numbers
 move as the desk adds verdicts.
@@ -188,6 +191,9 @@ move as the desk adds verdicts.
   finality, so the real loops on Base Sepolia land in 5 to 14 blocks: an open 1.0 to 2.6 s after its verdict, a close
   1.0 to 2.8 s after its range (18 loops so far). On seven of the first eight real touches, the positions closed 4
   to 8 seconds (median 5) after Binance first traded at the level, and most of that was the time to see the trade, not the chain.
+  On the previous version's ~7 s blocks, a block or two of waiting would push that exit toward 15 s: by then 60% of the
+  desk's touches were over, and one take-profit exit in ten gave back 9.6% of its gain instead of 5.7%
+  ([what the seconds are worth](#what-the-seconds-are-worth)).
 - **Driven by events, with no polling.** Verdicts, ranges and the vault's own confirmations are events; the reactive
   contract keeps its view of each position in step with the vault from them.
 - **Why not a keeper contract on Base?** Here the feed and the vault share Base Sepolia, so the fair comparison is a

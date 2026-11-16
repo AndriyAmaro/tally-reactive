@@ -15,6 +15,7 @@
 **[Live proof page](https://tally-reactive-bridge.andrifullstackdev.workers.dev/)** &nbsp;|&nbsp;
 [For the judges](#what-the-judges-asked-for-and-where-it-is) &nbsp;|&nbsp;
 [The 5-second close](#the-5-second-close) &nbsp;|&nbsp;
+[What the seconds are worth](#what-the-seconds-are-worth) &nbsp;|&nbsp;
 [Audit the bridge](#dont-trust-the-bridge-audit-every-range) &nbsp;|&nbsp;
 [Why Reactive Omni](#why-this-needs-reactive-omni) &nbsp;|&nbsp;
 [Reproduce](#reproduce)
@@ -25,6 +26,7 @@
 
 <table>
   <tr><td align="right"><b>5&nbsp;s</b></td><td>median from Binance's first trade at a stop or target to the closed position on Base Sepolia, over the 7 closes the fast watch caught (4 to 8 s); the 8th took 3 minutes, a bridge bug the public audit caught, now fixed</td></tr>
+  <tr><td align="right"><b>4%&nbsp;/&nbsp;25%</b></td><td>of its planned gain a take-profit gives back when it closes 5 minutes after the touch (median / one in ten), measured on 173 real touches of the AI desk's targets; closed 5 seconds after, the median keeps it all (<a href="#what-the-seconds-are-worth">what the seconds are worth</a>)</td></tr>
   <tr><td align="right"><b>1.2&nbsp;s</b></td><td>median Reactive loop from a price range on Base Sepolia, through Lasna, to the closed position (8 real closes); opens land 1.0 to 2.6 s after their verdict (10 real opens)</td></tr>
   <tr><td align="right"><b>18&nbsp;/&nbsp;20</b></td><td>price ranges on-chain that match Binance's candles to the 8th decimal, checked by a public script; the other 2 were read before Binance had finished its candles, and the bridge now waits for them</td></tr>
   <tr><td align="right"><b>135&nbsp;/&nbsp;135</b></td><td>mutants of the five contracts killed by the test suite</td></tr>
@@ -48,7 +50,7 @@
 | **Usefulness**: a real problem | an AI agent's verdicts become positions closed seconds after the market touches a level, with no keeper bot and no touch lost between two reports ([why it needs Reactive Omni](#why-this-needs-reactive-omni)) |
 | **Craft**: readable code, a working demo, docs to follow | 48 Foundry tests, 135 of 135 mutants killed, 26 Worker tests, CI on every push; a [live proof page](https://tally-reactive-bridge.andrifullstackdev.workers.dev/), a public [audit of every price](#dont-trust-the-bridge-audit-every-range), every check [reproducible from a clone](#reproduce) |
 | **Every Second Counts**: a working prototype on Base Sepolia | running on its own since 2026-11-12, on real Binance prices ([contracts](#live-on-testnet)) |
-| **Every Second Counts**: latency across the full loop, and why it needs Omni | open 1.0 to 2.6 s after its verdict, close 1.0 to 2.8 s after its range (5 to 14 Base blocks); 4 to 8 s from Binance's trade to the closed position on seven of eight touches ([measured](#measured-not-claimed)) |
+| **Every Second Counts**: latency across the full loop, and why it needs Omni | open 1.0 to 2.6 s after its verdict, close 1.0 to 2.8 s after its range (5 to 14 Base blocks); 4 to 8 s from Binance's trade to the closed position on seven of eight touches ([measured](#measured-not-claimed)); what those seconds are worth, on 555 touches of the desk's levels: a take-profit 5 minutes late gives back a median 4% of its gain ([replayed](#what-the-seconds-are-worth)) |
 
 ## How it works
 
@@ -132,6 +134,37 @@ Between the open and the touch, two 4-hour heartbeat ranges moved 842's coverage
 low 82.50, high 83.55, [`0x2715b615…`](https://sepolia.basescan.org/tx/0x2715b6151f66841d094b0372fc8a40c1b47244f2628f93f25a42c990dbffc8d7)).
 842 was sealed at 00:51 UTC, two hours before this deployment; Binance's one-minute candles show no touch of either
 level between the sealing and the open (low 82.94, high 83.92), so opening it late changes nothing.
+
+## What the seconds are worth
+
+A paper position closes at its level by the ledger's rule, however late the close comes. A real exit would not: it
+fills at whatever the market trades when the order lands. To put a number on the seconds, `tools/seconds.py` replays
+every stop and target the AI desk has set since 2026-10-17 against Binance's one-second candles: 557 verdicts, 555
+touches (173 targets, 382 stops). For each touch it finds the first second Binance traded at the level, then reads the
+market 5 seconds later (this project's median close), 1 and 5 minutes later (the usual cadences of a keeper or a cron
+job that polls), and 15 minutes later.
+
+| Exit after the touch | Target: gain given back, median | one in ten, at least | Stop: loss beyond the plan, median | one in ten, at least |
+|:--|--:|--:|--:|--:|
+| 5 s | -0.4% | 5.7% | 1.1% | 8.3% |
+| 1 min | 2.2% | 17.6% | -1.2% | 16.2% |
+| 5 min | 4.1% | 25.4% | -3.8% | 23.4% |
+| 15 min | 9.3% | 30.3% | -7.7% | 37.2% |
+
+Shares are of the move the verdict planned: entry to target (a median 183 basis points) or entry to stop (102).
+Negative means the exit would have filled better than the level.
+
+- **Touches are brief.** The price stayed at or beyond the level for a median of 8 seconds; 42% of touches lasted 5
+  seconds or less, and 84% a minute or less. Bitcoin's touch of 843's target lasted two.
+- **A late take-profit gives the profit back.** Closed 5 seconds after the touch, the median target exit keeps all of
+  its planned gain. A keeper that looks once a minute gives back a median 2.2% of it, one that looks every 5 minutes
+  4.1%, and one exit in ten gives back a quarter or more.
+- **A late stop-loss is a gamble.** The median stop exit does not get worse with time (prices often bounce off a
+  stop), but the bad tail grows: one exit in ten loses at least 8% more than planned after 5 seconds, 16% after a
+  minute, 23% after five.
+
+`python3 tools/seconds.py` reruns it from the public ledger and Binance's public candles in about a minute; the numbers
+move as the desk adds verdicts.
 
 ## Why this needs Reactive Omni
 
@@ -330,10 +363,14 @@ forge test                                          # 48 tests, the full loop in
 python3 tools/trace.py 842                          # one verdict through both chains, from public RPCs
 python3 tools/trace.py 841 --deployment base_sepolia-v1   # the first loop, on the retired deployment
 python3 tools/audit_ranges.py                       # every on-chain price range against Binance's candles
+python3 tools/seconds.py                            # every stop and target the desk set, against Binance's 1 s candles
 python3 tools/mutate.py src/*.sol                   # mutation testing (run it on a copy: it rewrites files)
 python3 tools/bench.py --net base_sepolia --pings 20     # needs the testnet key: sends pings
 (cd services/bridge-worker && npm ci && npm test)   # the Worker's pure logic (26 tests)
 ```
+
+`api.binance.com` refuses US addresses; the Python tools then read the same candles from Binance's public
+market-data mirror (`data-api.binance.vision`).
 
 Deploy your own: `script/deploy.sh` (board, feed and vault on Base Sepolia, the reactive contract on Lasna, then the
 vault wired in). The key is read from a file outside the repository and never printed.
@@ -358,7 +395,7 @@ In the Worker, `pendingDossiers` and `publishArgs` are the only code that reads 
 | `src/probe/` | the latency probe (ping, react, pong) |
 | `test/` | Foundry tests and the loop simulator |
 | `services/bridge-worker/` | the Cloudflare Worker: the bridge every minute, the Binance relay and fast watch, the proof journal and page |
-| `tools/` | `trace.py` (one verdict, both chains), `audit_ranges.py` (every range against Binance), `mutate.py` (mutation testing), `bench.py` (latency), `deploy_blocks.py` |
+| `tools/` | `trace.py` (one verdict, both chains), `audit_ranges.py` (every range against Binance), `seconds.py` (what the seconds are worth), `mutate.py` (mutation testing), `bench.py` (latency), `deploy_blocks.py` |
 | `deployments/`, `bench/` | public addresses (v2 and the retired v1) and measured loops |
 | `docs/img/` | the README figures: HTML sources, `render.py` (headless Chrome at 2x) and the PNGs |
 

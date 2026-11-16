@@ -64,6 +64,13 @@ target, and keeps its view in step with the vault through the vault's own events
 the dossier that decided it, every loop is timed, and the stop and target rule is the ledger's own candle rule,
 checked on-chain.
 
+**Why paper money on a real market.** A testnet pool's price is whatever its last swap made it, so a real swap there
+would be a real transaction at a meaningless price, and a stop-loss timed from it would measure a market nobody
+trades. Tally keeps the market real and the money paper: positions open and close at the prices Binance actually
+traded, by the rule the AI desk's ledger uses, so every touch, every second and every result can be checked against an
+exchange. Going live means a vault whose `open` and `close` swap on a DEX instead of recording; the reactive contract
+and its rules stay as they are.
+
 <p align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/img/how-dark.png">

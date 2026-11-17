@@ -18,6 +18,7 @@ contract DexVaultForkTest is Test {
     IPoolManager internal constant PM = IPoolManager(0x00B036B58a818B1BC34d502D3fE730Db729e62AC);
     bytes32 internal constant BTC = "BTCUSDT";
     int24 internal constant FULL = 887_270; // the widest range on a tick spacing of 10
+    uint256 internal constant FORK_BLOCK = 68_059_881; // 2026-11-17; the test deploys its own tokens and pools
 
     bool internal forked;
     address internal proxy = makeAddr("proxy");
@@ -32,7 +33,8 @@ contract DexVaultForkTest is Test {
     function setUp() public {
         forked = vm.envOr("DEX_FORK", false);
         if (!forked) return;
-        vm.createSelectFork("unichain_sepolia");
+        // a pinned block: the RPC answers are cached on disk, so reruns (and mutants) are fast and deterministic
+        vm.createSelectFork("unichain_sepolia", FORK_BLOCK);
         usd = new TestToken("Test USD", "tUSD");
         btc = new TestToken("Test BTC", "tBTC");
         baseIsToken0 = address(btc) < address(usd);

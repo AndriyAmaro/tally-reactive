@@ -75,6 +75,13 @@ contract DexMathTest is Test {
         assertEq(a1, -9);
     }
 
+    function test_sqrtOfSmallNumbers() public pure {
+        uint256[10] memory want = [uint256(0), 1, 1, 1, 2, 2, 2, 2, 2, 3];
+        for (uint256 x; x < 10; ++x) {
+            assertEq(DexMath.sqrt(x), want[x]);
+        }
+    }
+
     function testFuzz_sqrtIsFloor(uint256 x) public pure {
         uint256 y = DexMath.sqrt(x);
         assertLe(y * y, x);

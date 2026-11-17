@@ -168,6 +168,99 @@ contract DexVaultForkTest is Test {
         vault.setMarket(BTC, key);
     }
 
+    function test_closeTheVaultCannotMatchIsIgnoredSoTheReactiveContractMovesOn() public onFork {
+        vm.expectEmit(true, true, false, true, address(vault));
+        emit DexVault.CloseIgnored(9, bytes32(0)); // never opened
+        _close(9, Verdicts.STOP, 64_000e8);
+
+        _open(10, Verdicts.LONG, 64_000e8, 66_000e8, 0.1e8, 65_000e8);
+        vm.expectEmit(true, true, false, true, address(vault));
+        emit DexVault.CloseIgnored(10, BTC); // not a stop nor a target
+        _close(10, 3, 64_000e8);
+        _close(10, Verdicts.STOP, 64_000e8);
+        vm.expectEmit(true, true, false, true, address(vault));
+        emit DexVault.CloseIgnored(10, BTC); // already closed
+        _close(10, Verdicts.STOP, 64_000e8);
+    }
+
+    function test_retryNeedsAFailedClose() public onFork {
+        vm.expectRevert(DexVault.NothingToRetry.selector);
+        vault.retryClose(11); // unknown
+        _open(11, Verdicts.LONG, 64_000e8, 66_000e8, 0.1e8, 65_000e8);
+        vm.expectRevert(DexVault.NothingToRetry.selector);
+        vault.retryClose(11); // open, no close asked
+    }
+
+    function test_aCloseThePoolCanFillOnlyInPartIsUndoneAndKept() public onFork {
+        _open(12, Verdicts.SHORT, 66_000e8, 64_000e8, 0.2e8, 65_000e8);
+        mirror.seed(key, -FULL, FULL, -(1e15 - 1e6)); // the pool's liquidity leaves: it holds far less than 0.2 tBTC
+        uint256 usdBefore = usd.balanceOf(address(vault));
+        vm.expectEmit(true, true, false, true, address(vault));
+        emit DexVault.CloseFailed(12, BTC, Verdicts.TARGET);
+        _close(12, Verdicts.TARGET, 64_000e8);
+        assertEq(usd.balanceOf(address(vault)), usdBefore, "the partial buyback was undone");
+        (,, bool closed,,,,,,,,) = vault.positions(12);
+        assertFalse(closed);
+    }
+
+    function test_withoutAMarkTheCapComesFromTheEntry() public onFork {
+        mirror.align(key, DexMath.toSqrtPrice(65_400e8, baseIsToken0)); // 0.62% above the entry, cap 0.5%
+        vm.expectEmit(true, true, false, true, address(vault));
+        emit DexVault.OpenRejected(13, BTC, 4);
+        _open(13, Verdicts.LONG, 64_000e8, 66_000e8, 0.1e8, 0);
+        mirror.align(key, DexMath.toSqrtPrice(65_100e8, baseIsToken0)); // 0.15% above: inside the cap
+        _open(14, Verdicts.LONG, 64_000e8, 66_000e8, 0.1e8, 0);
+        (,,,,,,, uint256 size,,,) = vault.positions(14);
+        assertEq(size, 0.1e8);
+    }
+
+    function test_marketsAreTheOwnersOncePerSymbolQuoteOnOneSideAndNoHook() public onFork {
+        vm.prank(makeAddr("stranger"));
+        vm.expectRevert(DexVault.NotOwner.selector);
+        vault.setMarket("ETHUSDT", key);
+        PoolKey memory hooked = key;
+        hooked.hooks = address(0xBEEF);
+        vm.expectRevert(DexVault.BadMarket.selector);
+        vault.setMarket("ETHUSDT", hooked);
+        PoolKey memory noQuote = PoolKey(address(btc), address(0xCAFE), 500, 10, address(0));
+        vm.expectRevert(DexVault.BadMarket.selector);
+        vault.setMarket("ETHUSDT", noQuote);
+        PoolKey memory same = PoolKey(address(usd), address(usd), 500, 10, address(0));
+        vm.expectRevert(DexVault.BadMarket.selector);
+        vault.setMarket("ETHUSDT", same);
+        vault.setMarket("ETHUSDT", key); // a valid key is accepted
+        assertEq(vault.market("ETHUSDT").base, address(btc));
+    }
+
+    function test_constructorsRefuseZeroAddressesAndAFullCap() public onFork {
+        IPayable p = IPayable(payable(proxy));
+        vm.expectRevert(DexVault.ZeroAddress.selector);
+        new DexVault(p, address(0), PM, address(usd), 50);
+        vm.expectRevert(DexVault.ZeroAddress.selector);
+        new DexVault(p, reactive, IPoolManager(address(0)), address(usd), 50);
+        vm.expectRevert(DexVault.ZeroAddress.selector);
+        new DexVault(p, reactive, PM, address(0), 50);
+        vm.expectRevert(DexVault.BadMarket.selector);
+        new DexVault(p, reactive, PM, address(usd), 10_000);
+        new DexVault(p, reactive, PM, address(usd), 9_999);
+        vm.expectRevert(PoolMirror.ZeroAddress.selector);
+        new PoolMirror(IPoolManager(address(0)));
+    }
+
+    function test_onlyTheOwnerWithdrawsGasMoneyAndOnlyThePoolManagerCallsBack() public onFork {
+        vm.deal(address(vault), 1 ether);
+        vm.prank(makeAddr("stranger"));
+        vm.expectRevert(DexVault.NotOwner.selector);
+        vault.withdraw(1);
+        uint256 before = address(this).balance;
+        vault.withdraw(0.5 ether);
+        assertEq(address(this).balance, before + 0.5 ether);
+        vm.expectRevert(PoolMirror.NotPoolManager.selector);
+        mirror.unlockCallback("");
+    }
+
+    receive() external payable {}
+
     function _assertClosedEvent(uint256 seq, uint8 reason, int256 pnl) internal {
         Vm.Log[] memory logs = vm.getRecordedLogs();
         bytes32 topic = keccak256("PositionClosed(uint256,bytes32,uint8,uint256,uint256,int256,uint256,uint256)");

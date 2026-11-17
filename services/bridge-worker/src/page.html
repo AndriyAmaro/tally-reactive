@@ -179,7 +179,7 @@ footer { margin-top: 4rem; font-size: 0.8125rem; color: var(--ink-2); }
       <table>
         <thead><tr>
           <th scope="col">Dossier</th><th scope="col">Market</th><th scope="col" class="n">Trade to close</th>
-          <th scope="col">Closed at</th><th scope="col">First trade at the level</th><th scope="col">Range on-chain</th>
+          <th scope="col">Closed at</th><th scope="col" class="n">Pool fill</th><th scope="col">First trade at the level</th><th scope="col">Range on-chain</th>
           <th scope="col">Position closed</th>
         </tr></thead>
         <tbody id="closes"></tbody>
@@ -284,10 +284,17 @@ function stepText(s, v) {
       `low ${price(s.low)}, high ${price(s.high)} (${s.source}, ${utc(s.fromTime)} to ${utc(s.toTime)})`
       + (s.fast ? `. Binance traded at the level at ${utc(s.fast.touchAt)}; the fast watch sent this range ${s.fast.sentAt - s.fast.touchAt} s later.` : "")];
     case "PositionClosed": return [
-      el("span", {}, `Closed at ${s.reason} ${price(s.exit)}, `, el("span", { class: "num " + (s.pnl >= 0 ? "target" : "stop") }, signed(s.pnl))),
+      el("span", {}, v.closeFill == null ? `Closed at ${s.reason} ${price(s.exit)}, ` : `Closed at ${s.reason}, filled at ${price(s.exit)}, `,
+        el("span", { class: "num " + (s.pnl >= 0 ? "target" : "stop") }, signed(s.pnl))),
       `${s.loopBlocks} blocks (${secs(v.closeLoopS)}) after the range`
       + (fastOf(v) ? `, ${s.time - fastOf(v).touchAt} s after Binance traded at the level` : "")];
     case "CloseIgnored": return ["Vault ignored a close", null];
+    case "Filled": {
+      const bought = s.opening === (v.action === "LONG");
+      return [`Swap filled in the Uniswap v4 pool: ${bought ? "bought" : "sold"} ${s.base} ${v.symbol.replace("USDT", "")} at ${price(s.price)}`,
+        `${s.quote} tUSD ${bought ? "paid" : "received"}`];
+    }
+    case "CloseFailed": return ["The pool could not fill the close whole; anyone can retry it", null];
     default: return [s.name, null];
   }
 }
@@ -389,18 +396,21 @@ function renderCloses() {
   document.getElementById("closes-sub").textContent = c.list.length === 0
     ? "No position has closed yet. Each close will be listed here with the seconds from the trade to the close."
     : `${c.list.length} position${c.list.length > 1 ? "s" : ""} closed since this deployment, the last on ${new Date(c.list[0].closedAt * 1000).toLocaleDateString("en-GB", { timeZone: "UTC", day: "numeric", month: "long" })}. Timed from the first second `
-      + "Binance traded at the level (its one-second candles, the second the fast watch keeps) to the Base Sepolia "
-      + "block that closed the position" + (c.timed ? `: median ${c.median} s, slowest ${c.max} s over ${c.timed}.` : ".");
+      + "Binance traded at the level (its one-second candles, the second the fast watch keeps) to the "
+      + "block that closed the position" + (c.timed ? `: median ${c.median} s, slowest ${c.max} s over ${c.timed}.` : ".")
+      + (c.list.some((x) => x.fill != null) ? " A position in a Uniswap v4 pool fills at the pool's price; its edge is the fill against the level, in basis points, positive when the fill was better." : "");
   const rows = c.list.map((x) => el("tr", {},
     el("td", {}, el("button", { class: "seq", type: "button", onclick: () => select(x.seq) }, String(x.seq))),
     el("td", {}, `${x.action} ${x.symbol}`),
     el("td", { class: "n" }, x.tradeToCloseS === null ? "" : el("strong", { class: "num" }, x.tradeToCloseS + " s"),
       el("div", { class: "small muted" }, x.by)),
     el("td", {}, `${x.reason} ${price(x.level)}`),
+    el("td", { class: "n" }, x.fill == null ? el("span", { class: "muted" }, "paper") : [price(x.fill),
+      el("div", { class: "small " + (x.edgeBps >= 0 ? "target" : "stop") }, `${x.edgeBps >= 0 ? "+" : ""}${x.edgeBps} bps`)]),
     el("td", {}, x.touchAt === null ? el("span", { class: "muted" }, "not kept") : utc(x.touchAt)),
     el("td", {}, x.rangeTx ? [utc(x.rangeAt), el("div", { class: "small" }, txLink("base", x.rangeTx))] : ""),
-    el("td", {}, utc(x.closedAt), el("div", { class: "small" }, txLink("base", x.closeTx)))));
-  document.getElementById("closes").replaceChildren(...(rows.length ? rows : [el("tr", {}, el("td", { colspan: "7", class: "muted" }, "No close yet."))]));
+    el("td", {}, utc(x.closedAt), el("div", { class: "small" }, txLink(x.closeChain ?? "base", x.closeTx)))));
+  document.getElementById("closes").replaceChildren(...(rows.length ? rows : [el("tr", {}, el("td", { colspan: "8", class: "muted" }, "No close yet."))]));
 }
 
 function renderRanges() {
@@ -489,7 +499,10 @@ async function load() {
     const first = proof === null;
     proof = body;
     if (selected === null || !proof.verdicts.some((v) => v.seq === selected)) selected = proof.verdicts.find((v) => v.status !== "sealed" && !v.status.startsWith("skipped"))?.seq ?? proof.verdicts[0]?.seq ?? null;
-    renderFresh(); renderAlone(); renderCloses(); renderVerdicts(); renderRanges(); renderMoney(); renderContracts();
+    // each section on its own: one that cannot read the snapshot must not blank the others
+    for (const render of [renderFresh, renderAlone, renderCloses, renderVerdicts, renderRanges, renderMoney, renderContracts]) {
+      try { render(); } catch (err) { console.error(`${render.name}: ${err.message}`); }
+    }
     if (first) { renderLoop(); renderAi(); }
     else if (!document.getElementById("verify-out")?.childNodes.length) renderAi(); // keep a shown hash check
   } catch (err) {

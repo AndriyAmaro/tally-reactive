@@ -11,6 +11,9 @@ export const EVENTS_ABI = parseAbi([
   "event PositionClosed(uint256 indexed seq, bytes32 indexed symbol, uint8 reason, uint256 exit, uint256 triggerPrice, int256 pnl, uint256 triggerBlock, uint256 closedBlock)",
   "event CloseIgnored(uint256 indexed seq, bytes32 indexed symbol)",
   "event Decided(uint256 indexed seq, bytes32 indexed symbol, uint8 indexed what, uint256 originBlock)",
+  // v3-DEX: what the Uniswap v4 pool did for an open or a close, and a close it could not fill
+  "event Filled(uint256 indexed seq, bytes32 indexed symbol, bool opening, uint256 base, uint256 quote, uint256 price)",
+  "event CloseFailed(uint256 indexed seq, bytes32 indexed symbol, uint8 reason)",
 ]);
 
 export const BLOCK_S = { base: 0.2, lasna: 1, unichain: 1 };
@@ -57,12 +60,18 @@ export function decodeRow(chain, log, time) {
         pnl: fixed8(a.pnl), triggerBlock: Number(a.triggerBlock), loopBlocks: Number(a.closedBlock - a.triggerBlock) };
     case "Decided":
       return { ...row, what: DECIDED[a.what] ?? `code ${a.what}`, originBlock: Number(a.originBlock) };
+    case "Filled":
+      return { ...row, opening: a.opening, base: fixed8(a.base), quote: fixed8(a.quote), price: fixed8(a.price) };
+    case "CloseFailed":
+      return { ...row, reason: a.reason === 1 ? "stop" : "target" };
     default:
       return row;
   }
 }
 
-const stageOf = (r) => STAGE[r.name === "Decided" ? r.what : r.name] ?? 9;
+// a fill comes right after the open or the close it carried out; a failed close, before the close that retried it
+const stageOf = (r) => r.name === "Filled" ? (r.opening ? 2.1 : 6.1) : r.name === "CloseFailed" ? 5.9
+  : STAGE[r.name === "Decided" ? r.what : r.name] ?? 9;
 
 /**
  * Seconds from an origin event to the callback it caused. On one chain, blocks are exact (Base Sepolia: 0.2 s each);
@@ -104,6 +113,8 @@ export function buildProof(rows) {
       openLoopS: opened ? loopSeconds(sealed, opened) : null,
       closeLoopS: closed ? loopSeconds(trigger, closed) : null,
       exit: closed?.exit ?? null, pnl: closed?.pnl ?? null, steps,
+      openFill: steps.find((s) => s.name === "Filled" && s.opening)?.price ?? null,
+      closeFill: steps.find((s) => s.name === "Filled" && !s.opening)?.price ?? null,
     };
   });
   verdicts.sort((x, y) => y.seq - x.seq);
@@ -122,8 +133,13 @@ export function closesOf(verdicts) {
     if (!closed) return [];
     const range = v.steps.find((s) => s.name === "PriceRange");
     const touchAt = range?.fast?.touchAt ?? null;
+    // a paper vault exits at the level; DexVault at the pool's price, and its edge says what the seconds cost
+    const level = closed.reason === "stop" ? v.stop ?? closed.exit : v.target ?? closed.exit;
+    const fill = v.closeFill;
+    const edgeBps = fill === null || !level ? null : Math.round(((v.action === "SHORT" ? level - fill : fill - level) / level) * 1e5) / 10;
     return [{
-      seq: v.seq, symbol: v.symbol, action: v.action, reason: closed.reason, level: closed.exit, pnl: closed.pnl,
+      seq: v.seq, symbol: v.symbol, action: v.action, reason: closed.reason, level, fill, edgeBps, pnl: closed.pnl,
+      closeChain: closed.chain,
       touchAt, rangeAt: range?.time ?? null, closedAt: closed.time, rangeTx: range?.tx ?? null, closeTx: closed.tx,
       tradeToCloseS: touchAt === null ? null : closed.time - touchAt, by: touchAt === null ? "minute cron" : "fast watch",
     }];

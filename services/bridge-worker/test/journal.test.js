@@ -72,3 +72,36 @@ test("buildProof times a v3 loop across chains by block time and drops v2's paus
   assert.equal(v.status, "closed at target");
   assert.ok(!v.steps.some((s) => s.what === "skipped: paused"));
 });
+
+test("a v3-DEX position shows its two swaps, the fill against the level and the chain that closed it", () => {
+  const sealed = { chain: "base", block: 100, logIndex: 0, tx: "0x1", time: 1000, name: "VerdictSealed", seq: 901, symbol: "BTCUSDT",
+    action: "LONG", entry: 65000, stop: 64000, target: 66000 };
+  const opened = { chain: "unichain", block: 7, logIndex: 1, tx: "0x4", time: 1002, name: "PositionOpened", seq: 901, loopBlocks: 0 };
+  const boughtFill = { chain: "unichain", block: 7, logIndex: 0, tx: "0x4", time: 1002, name: "Filled", seq: 901, opening: true, base: 0.2, quote: 13006.5, price: 65032.5 };
+  const range = { chain: "base", block: 200, logIndex: 0, tx: "0x5", time: 2000, name: "PriceRange", symbol: "BTCUSDT", fromTime: 1020, toTime: 1990 };
+  const soldFill = { chain: "unichain", block: 9, logIndex: 0, tx: "0x6", time: 2002, name: "Filled", seq: 901, opening: false, base: 0.2, quote: 13190.1, price: 65950.5 };
+  const closed = { chain: "unichain", block: 9, logIndex: 1, tx: "0x6", time: 2002, name: "PositionClosed", seq: 901, symbol: "BTCUSDT",
+    reason: "target", exit: 65950.5, pnl: 183.6, triggerBlock: 200, loopBlocks: 0 };
+  const { verdicts } = buildProof([closed, soldFill, range, boughtFill, opened, sealed]);
+  const [v] = verdicts;
+  assert.deepEqual(v.steps.map((s) => s.name), ["VerdictSealed", "PositionOpened", "Filled", "PriceRange", "PositionClosed", "Filled"]);
+  assert.equal(v.openFill, 65032.5);
+  assert.equal(v.closeFill, 65950.5);
+  const [c] = closesOf(verdicts).list;
+  assert.equal(c.level, 66000, "the level is the target, not the fill");
+  assert.equal(c.fill, 65950.5);
+  assert.equal(c.edgeBps, -7.5, "a long that sold 49.5 below its target: 7.5 bps worse");
+  assert.equal(c.closeChain, "unichain");
+  const paper = closesOf(buildProof(rows).verdicts).list[0];
+  if (paper) assert.equal(paper.fill, null);
+});
+
+test("decodeRow reads DexVault's Filled event", async () => {
+  const { encodeAbiParameters, encodeEventTopics, parseAbiParameters, toHex } = await import("viem");
+  const { EVENTS_ABI } = await import("../src/journal.js");
+  const topics = encodeEventTopics({ abi: EVENTS_ABI, eventName: "Filled", args: { seq: 901n, symbol: toHex("BTCUSDT", { size: 32 }) } });
+  const data = encodeAbiParameters(parseAbiParameters("bool,uint256,uint256,uint256"), [true, 20000000n, 1300650000000n, 6503250000000n]);
+  const r = decodeRow("unichain", { data, topics, blockNumber: 7n, logIndex: 0n, transactionHash: "0x4" }, 1002);
+  assert.deepEqual({ name: r.name, seq: r.seq, symbol: r.symbol, opening: r.opening, base: r.base, quote: r.quote, price: r.price },
+    { name: "Filled", seq: 901, symbol: "BTCUSDT", opening: true, base: 0.2, quote: 13006.5, price: 65032.5 });
+});

@@ -193,7 +193,14 @@ contract DexVaultForkTest is Test {
 
     function test_aCloseThePoolCanFillOnlyInPartIsUndoneAndKept() public onFork {
         _open(12, Verdicts.SHORT, 66_000e8, 64_000e8, 0.2e8, 65_000e8);
-        mirror.seed(key, -FULL, FULL, -(1e15 - 1e6)); // the pool's liquidity leaves: it holds far less than 0.2 tBTC
+        // the deep liquidity leaves; what stays sits within about 6% of the price and holds about 0.11 tBTC, so the
+        // buyback of 0.2 runs out of liquidity at an affordable price: a partial fill, not a failed payment
+        mirror.seed(key, -FULL, FULL, -1e15);
+        bytes32 slot0 = PM.extsload(keccak256(abi.encodePacked(keccak256(abi.encode(key)), bytes32(uint256(6)))));
+        // slot0: sqrtPriceX96 in the low 160 bits, then the tick (24 bits, two's complement)
+        // forge-lint: disable-next-line(unsafe-typecast)
+        int24 tick = int24(int256(uint256(slot0) >> 160)) / 10 * 10;
+        mirror.seed(key, tick - 600, tick + 600, 1e11);
         uint256 usdBefore = usd.balanceOf(address(vault));
         vm.expectEmit(true, true, false, true, address(vault));
         emit DexVault.CloseFailed(12, BTC, Verdicts.TARGET);
@@ -233,18 +240,19 @@ contract DexVaultForkTest is Test {
     }
 
     function test_constructorsRefuseZeroAddressesAndAFullCap() public onFork {
+        // try/catch, not expectRevert: an expected revert on `new` ends the test at the first deployment
         IPayable p = IPayable(payable(proxy));
-        vm.expectRevert(DexVault.ZeroAddress.selector);
-        new DexVault(p, address(0), PM, address(usd), 50);
-        vm.expectRevert(DexVault.ZeroAddress.selector);
-        new DexVault(p, reactive, IPoolManager(address(0)), address(usd), 50);
-        vm.expectRevert(DexVault.ZeroAddress.selector);
-        new DexVault(p, reactive, PM, address(0), 50);
-        vm.expectRevert(DexVault.BadMarket.selector);
-        new DexVault(p, reactive, PM, address(usd), 10_000);
-        new DexVault(p, reactive, PM, address(usd), 9_999);
-        vm.expectRevert(PoolMirror.ZeroAddress.selector);
-        new PoolMirror(IPoolManager(address(0)));
+        bytes4 zero = DexVault.ZeroAddress.selector;
+        try new DexVault(p, address(0), PM, address(usd), 50) { fail(); } catch (bytes memory e) { assertEq(bytes4(e), zero); }
+        try new DexVault(p, reactive, IPoolManager(address(0)), address(usd), 50) { fail(); } catch (bytes memory e) { assertEq(bytes4(e), zero); }
+        try new DexVault(p, reactive, PM, address(0), 50) { fail(); } catch (bytes memory e) { assertEq(bytes4(e), zero); }
+        try new DexVault(p, reactive, PM, address(usd), 10_000) { fail(); } catch (bytes memory e) {
+            assertEq(bytes4(e), DexVault.BadMarket.selector);
+        }
+        assertEq(new DexVault(p, reactive, PM, address(usd), 9_999).openSlippageBps(), 9_999);
+        try new PoolMirror(IPoolManager(address(0))) { fail(); } catch (bytes memory e) {
+            assertEq(bytes4(e), PoolMirror.ZeroAddress.selector);
+        }
     }
 
     function test_onlyTheOwnerWithdrawsGasMoneyAndOnlyThePoolManagerCallsBack() public onFork {

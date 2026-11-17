@@ -28,7 +28,7 @@
   <tr><td align="right"><b>5.5&nbsp;s</b></td><td>median from Binance's first trade at a stop or target to the closed position on Base Sepolia, over the 8 closes the fast watch caught, 4 to 8 s each (the figure the live proof page computes); a ninth waited 3 minutes for the minute cron, a bridge bug the public audit caught, now fixed</td></tr>
   <tr><td align="right"><b>4%&nbsp;/&nbsp;25%</b></td><td>of its planned gain a take-profit gives back when it closes 5 minutes after the touch (median / one in ten), measured on 173 real touches of the AI desk's targets; closed 5 seconds after, the median keeps it all (<a href="#what-the-seconds-are-worth">what the seconds are worth</a>)</td></tr>
   <tr><td align="right"><b>1.2&nbsp;s</b></td><td>median Reactive loop from a price range on Base Sepolia, through Lasna, to the closed position (9 real closes); opens land 1.0 to 2.6 s after their verdict (11 real opens)</td></tr>
-  <tr><td align="right"><b>18&nbsp;/&nbsp;20</b></td><td>price ranges on-chain that match Binance's candles to the 8th decimal, checked by a public script; the other 2 were read before Binance had finished its candles, and the bridge now waits for them</td></tr>
+  <tr><td align="right"><b>36&nbsp;/&nbsp;38</b></td><td>price ranges on-chain that match Binance's candles to the 8th decimal, checked by a public script; the other 2 were read before Binance had finished its candles, and the bridge now waits for them</td></tr>
   <tr><td align="right"><b>135&nbsp;/&nbsp;135</b></td><td>mutants of the five contracts killed by the test suite</td></tr>
   <tr><td align="right"><b>9&nbsp;/&nbsp;9</b></td><td>real positions closed on-chain by the AI ledger's own candle rule, the stop checked first: six at their target, three at their stop</td></tr>
 </table>
@@ -251,7 +251,7 @@ The Worker is the one part of the loop that is not a contract, so every range it
 exchange. `python3 tools/audit_ranges.py` reads each `PriceRange` from the feed's events on Base Sepolia, rebuilds its
 window from Binance's public candles with the same rule (whole minutes from 1m candles, partial minutes from 1s
 candles) and compares the low, the high and the close to the 8th decimal. Standard library and public endpoints
-only, no key:
+only, no key, about a minute (run on 2026-11-17):
 
 ```
 symbol   from (UTC)     to (UTC)       source   result
@@ -275,8 +275,9 @@ ETHUSDT  11-14 21:41:00 11-15 01:41:00 binance  matches (low 1712.0, high 1795.0
 SOLUSDT  11-15 02:12:00 11-15 02:15:57 binance  matches (low 69.86, high 70.55, close 70.52)
 ETHUSDT  11-15 01:41:00 11-15 03:01:27 binance  matches (low 1711.08, high 1824.06, close 1824.06)
 BTCUSDT  11-15 09:41:00 11-15 13:41:00 binance  matches (low 65184.35, high 65800.75, close 65414.0)
+...      (18 more ranges to 11-17 05:41, all matching)
 
-20 ranges, 2 differ from Binance
+38 ranges, 2 differ from Binance
 ```
 
 A bridge that invented a touch, hid one, or shifted a window would show up here as a difference. Two did: the fast

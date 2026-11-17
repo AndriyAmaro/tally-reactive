@@ -9,11 +9,14 @@
 // Every 2 minutes, in its own invocation, it indexes the loop's events on both chains into a journal (a Durable Object) and stores a snapshot
 // for the public proof page: GET / is the page, GET /api/proof its data (public chain data only, no key, no secret).
 import { DurableObject } from "cloudflare:workers";
-import { createPublicClient, createWalletClient, defineChain, fallback, http, nonceManager, parseAbi, parseEther, toHex } from "viem";
+import {
+  createPublicClient, createWalletClient, defineChain, encodeAbiParameters, fallback, http, keccak256, nonceManager, parseAbi,
+  parseAbiParameters, parseEther, toHex,
+} from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { baseSepolia } from "viem/chains";
 import {
-  BINANCE_KLINES, CANDLE_SOURCES, MINUTE, OPEN, SYMBOLS, binanceKlines, dossiersFromTail, fastRange, fastWindow, nearLevel,
+  ACTIONS, BINANCE_KLINES, CANDLE_SOURCES, MINUTE, OPEN, SYMBOLS, alignTarget, binanceKlines, dossiersFromTail, fastRange, fastWindow, nearLevel,
   planRange, publishArgs, symbol32, topUp, windowPieces,
 } from "./bridge.js";
 import { aiSummary, canonical, dossierDigest } from "./dossier.js";
@@ -26,7 +29,8 @@ const PAGE_HTML = PAGE.replace("/*CANONICAL*/", canonical.toString());
 const USER_AGENT = "tally-reactive-bridge/1.0";
 
 const TICK_MS = 1000; // how often an armed fast watch checks one-second candles, from the start of one check to the next
-const REPORT_GAS = 120_000n; // a report uses ~36k gas (~70k on a symbol's first): a fixed limit skips the estimate
+const REPORT_GAS = 120_000n;
+const ALIGN_GAS = 250_000n; // a PoolMirror alignment uses ~121k gas on Unichain Sepolia // a report uses ~36k gas (~70k on a symbol's first): a fixed limit skips the estimate
 
 /**
  * Fetches Binance klines from a European data center: the Durable Object is created with a location hint and stays
@@ -93,6 +97,8 @@ async function fastCheck(env, watch, nowS) {
   const args = [key, low, high, close, BigInt(window.from), BigInt(window.to), symbol32("binance")];
   // no wait for the receipt: if the report fails, the feed stays where it was and the minute cron sends the range
   const hash = await write(c.wallet, { address: env.FEED, abi: ABI, functionName: "report", args, gas: REPORT_GAS });
+  // the close lands on Unichain a second or two later: the pool must trade at the touch by then
+  await alignPool(env, c, watch.symbol, close).catch((err) => console.warn(`pool ${watch.symbol} not aligned at the touch: ${err.message}`));
   const sentAt = Math.floor(Date.now() / 1000);
   await journalOf(env).put(`fast:${hash}`, JSON.stringify({ symbol: watch.symbol, touchAt: window.touchAt, detectedAt, sentAt }));
   console.log(`fast range ${watch.symbol} ${window.from}-${window.to} touch at ${window.touchAt} low ${low} high ${high}: ${hash}`);
@@ -147,6 +153,8 @@ const ABI = parseAbi([
   "function positions(uint256) view returns (bytes32,uint8,uint8,uint64,uint256,uint256)",
   "function debt(address) view returns (uint256)",
   "function coverDebt()",
+  "function getSlot0(bytes32) view returns (uint160,int24,uint24,uint24)",
+  "function align((address,address,uint24,int24,address),uint160) returns (bool)",
 ]);
 
 // The reactive contract pays the Reactive system contract for every react(); the vault pays the callback proxy for
@@ -235,6 +243,37 @@ async function marketCandles(env, symbol, from, to) {
   throw new Error(`no candles for ${symbol} (${failures.join("; ")})`);
 }
 
+/** v3-DEX: the Uniswap v4 pool a symbol trades in (MARKETS, from deployments/v3dex.json), or null without v3-DEX. */
+function poolOf(env, symbol) {
+  const m = env.MARKETS ? JSON.parse(env.MARKETS)[symbol] : null;
+  if (!m) return null;
+  const key = [m.currency0, m.currency1, Number(env.POOL_FEE), Number(env.TICK_SPACING), "0x0000000000000000000000000000000000000000"];
+  return { key, id: keccak256(encodeAbiParameters(POOL_KEY, key)), baseIsToken0: m.base.toLowerCase() === m.currency0.toLowerCase() };
+}
+const POOL_KEY = parseAbiParameters("address,address,uint24,int24,address");
+
+/**
+ * Moves a symbol's pool to the exchange's price when it has drifted past ALIGN_BPS, as an arbitrageur would on a
+ * real market, so DexVault's swaps fill at Binance's price. Returns the transaction hash, or null when nothing moved.
+ */
+async function alignPool(env, c, symbol, price8, { wait = false } = {}) {
+  const pool = poolOf(env, symbol);
+  if (!pool || !c.destWallet) return null;
+  const [sqrtPriceX96] = await c.dest.readContract({ address: env.STATE_VIEW, abi: ABI, functionName: "getSlot0", args: [pool.id] });
+  const target = alignTarget(sqrtPriceX96, price8, pool.baseIsToken0);
+  if (target === null) return null;
+  const hash = await write(c.destWallet, { address: env.MIRROR, abi: ABI, functionName: "align", args: [pool.key, target], gas: ALIGN_GAS });
+  if (wait) await c.dest.waitForTransactionReceipt({ hash });
+  return hash;
+}
+
+/** The last traded price of a symbol, 8 decimals, from the candle sources (the minute still open is included). */
+async function lastPrice(env, symbol, nowS) {
+  const { candles } = await marketCandles(env, symbol, nowS - 2 * MINUTE, nowS);
+  if (!candles.length) throw new Error(`no recent candle for ${symbol}`);
+  return candles.at(-1).c;
+}
+
 /** The positions of a symbol that are still live, in every reactive contract that holds some: they share the feed. */
 async function openPositions(env, c, key, reactives = reactivesOf(env)) {
   const lists = await Promise.all(reactives.map(async (address) => {
@@ -258,6 +297,17 @@ async function pendingDossiers(env, last) {
 async function publishVerdicts(env, c, log) {
   const last = await c.base.readContract({ address: env.BOARD, abi: ABI, functionName: "lastSeq" });
   for (const dossier of await pendingDossiers(env, last)) {
+    const { symbol } = dossier.evidence;
+    const action = ACTIONS[dossier.verdict.action];
+    if ((action === ACTIONS.LONG || action === ACTIONS.SHORT) && poolOf(env, symbol)) {
+      // the position opens a second or two after the verdict lands: the pool must already trade at the market
+      try {
+        const aligned = await alignPool(env, c, symbol, await lastPrice(env, symbol, Math.floor(Date.now() / 1000)), { wait: true });
+        if (aligned) log.push(`pool ${symbol} aligned before verdict ${dossier.seq}: ${aligned}`);
+      } catch (err) {
+        log.push(`pool ${symbol} not aligned before verdict ${dossier.seq}: ${err.message}`);
+      }
+    }
     const hash = await write(c.wallet, { address: env.BOARD, abi: ABI, functionName: "publish", args: publishArgs(dossier) });
     await c.base.waitForTransactionReceipt({ hash });
     log.push(`verdict ${dossier.seq} ${dossier.evidence.symbol} ${dossier.verdict.action}: ${hash}`);
@@ -280,6 +330,15 @@ async function reportRanges(env, c, log, nowS) {
     const head = minute > from && source === "binance"
       ? CANDLE_SOURCES[0].read(await (await relayed(env, binanceKlines(symbol, "1s", from, minute))).json())
       : [];
+    const latest = candles.at(-1) ?? head.at(-1);
+    if (latest && poolOf(env, symbol)) {
+      try {
+        const aligned = await alignPool(env, c, symbol, latest.c);
+        if (aligned) log.push(`pool ${symbol} aligned to ${latest.c}: ${aligned}`);
+      } catch (err) {
+        log.push(`pool ${symbol} not aligned: ${err.message}`);
+      }
+    }
     const covered = minute > from && source !== "binance" ? Math.max(feedCoveredUntil, minute) : feedCoveredUntil;
     const plan = planRange({ feedCoveredUntil: covered, positions, candles, head, nowS });
     if (!plan) {

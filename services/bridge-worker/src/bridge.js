@@ -182,6 +182,42 @@ export function topUp(balance, low, amount, walletBalance, reserve) {
   return balance < low && walletBalance >= amount + reserve ? amount : 0n;
 }
 
+// v3-DEX: the Uniswap v4 pools on Unichain Sepolia trade at Binance's price because the bridge aligns them, through
+// the PoolMirror, before a verdict opens a position, each minute while one is open, and at the touch that closes it
+export const ALIGN_BPS = 10n; // align a pool when it drifts more than 0.10% from the exchange
+const E8 = 100000000n;
+
+/** Floor square root of a BigInt (Newton). */
+export function isqrt(n) {
+  if (n < 2n) return n;
+  let x = n;
+  let y = (x + 1n) >> 1n;
+  while (y < x) {
+    x = y;
+    y = (x + n / x) >> 1n;
+  }
+  return x;
+}
+
+/** sqrtPriceX96 of an 8-decimal price (quote per base), exactly as DexMath.toSqrtPrice computes it on-chain. */
+export function sqrtPriceOf(price8, baseIsToken0) {
+  const ratio = baseIsToken0 ? ((price8 << 96n) / E8) << 96n : ((E8 << 96n) / price8) << 96n;
+  return isqrt(ratio);
+}
+
+/** 8-decimal price (quote per base) of a pool's sqrtPriceX96, exactly as DexMath.toPrice computes it. */
+export function priceOfSqrt(sqrtPriceX96, baseIsToken0) {
+  const r = (sqrtPriceX96 * sqrtPriceX96) >> 96n;
+  return baseIsToken0 ? (r * E8) >> 96n : (E8 << 96n) / r;
+}
+
+/** The sqrtPriceX96 to move a pool to, or null while it trades within `bps` of the market price. */
+export function alignTarget(poolSqrtPriceX96, market8, baseIsToken0, bps = ALIGN_BPS) {
+  const pool8 = priceOfSqrt(poolSqrtPriceX96, baseIsToken0);
+  const drift = pool8 > market8 ? pool8 - market8 : market8 - pool8;
+  return drift * 10000n > market8 * bps ? sqrtPriceOf(market8, baseIsToken0) : null;
+}
+
 /** Dossiers from the tail of the ledger (a byte range may start mid-line: the first partial line is dropped). */
 export function dossiersFromTail(text, fromSeq) {
   const lines = text.split("\n").slice(1).filter(Boolean);

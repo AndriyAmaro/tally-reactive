@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { CANDLE_SOURCES, HEARTBEAT_S, binanceKlines, dossiersFromTail, fastRange, fastWindow, fixed8, hit, nearLevel, planRange, publishArgs, rangeOf, symbol32, topUp, windowPieces } from "../src/bridge.js";
+import { CANDLE_SOURCES, HEARTBEAT_S, alignTarget, binanceKlines, dossiersFromTail, fastRange, fastWindow, fixed8, hit, isqrt, nearLevel, planRange, priceOfSqrt, publishArgs, rangeOf, sqrtPriceOf, symbol32, topUp, windowPieces } from "../src/bridge.js";
 
 test("every candle source builds its URL and reads its own answer (samples from 2026-11-12)", () => {
   const binance = CANDLE_SOURCES.find((s) => s.name === "binance");
@@ -165,4 +165,29 @@ test("topUp refills a low contract only while the wallet keeps its gas reserve",
 test("dossiersFromTail drops the partial first line and keeps new seqs in order", () => {
   const text = 'eq": 838}\n{"seq": 841}\n{"seq": 840}\n{"seq": 839}\n';
   assert.deepEqual(dossiersFromTail(text, 840).map((d) => d.seq), [840, 841]);
+});
+
+test("pool prices match the chain: the BTC pool was initialized at 64,231.81 and reads back sqrtPriceX96 20079581818803586711148048517320", () => {
+  // tBTC 0xe9A3… sorts below tUSD 0xEb9f…, so the asset is token0
+  assert.equal(sqrtPriceOf(6423181000000n, true), 20079581818803586711148048517320n);
+  assert.equal(priceOfSqrt(20079581818803586711148048517320n, true), 6423180999999n); // one unit of floor rounding
+  for (const [price, token0] of [[184585000000n, true], [7300000000n, false], [6500000000000n, false]]) {
+    const back = priceOfSqrt(sqrtPriceOf(price, token0), token0);
+    assert.ok(back <= price && price - back <= price / 10000000n + 1n, `${price} -> ${back}`);
+  }
+  assert.equal(isqrt(0n), 0n);
+  assert.equal(isqrt(3n), 1n);
+  assert.equal(isqrt(4n), 2n);
+  assert.equal(isqrt(10n ** 40n), 10n ** 20n);
+});
+
+test("a pool is aligned only when it drifts more than 0.10% from the exchange, and then to the exchange's price", () => {
+  const pool = sqrtPriceOf(6500000000000n, true); // 65,000
+  assert.equal(alignTarget(pool, 6505000000000n, true), null, "0.077% off: left alone");
+  assert.equal(alignTarget(pool, 6494000000000n, true), null);
+  assert.equal(alignTarget(pool, 6508000000000n, true), sqrtPriceOf(6508000000000n, true), "0.12% off: aligned");
+  assert.equal(alignTarget(pool, 6491000000000n, true), sqrtPriceOf(6491000000000n, true));
+  const flipped = sqrtPriceOf(7300000000n, false); // the asset as token1
+  assert.equal(alignTarget(flipped, 7300500000n, false), null);
+  assert.equal(alignTarget(flipped, 7310000000n, false), sqrtPriceOf(7310000000n, false));
 });

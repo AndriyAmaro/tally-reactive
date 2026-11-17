@@ -12,14 +12,12 @@ destination blocks where the vault recorded it.
 """
 import argparse
 import json
-import subprocess
 import urllib.request
 from datetime import datetime, timezone
 from decimal import Decimal
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-CAST = str(Path.home() / ".foundry/bin/cast")
 # sepolia.base.org caps getLogs at 200 blocks; some publicnode nodes drop old logs, and Tenderly's gateway answers then
 RPC = {"base_sepolia": ["https://base-sepolia-rpc.publicnode.com", "https://base-sepolia.gateway.tenderly.co"],
        "unichain_sepolia": ["https://sepolia.unichain.org", "https://unichain-sepolia-rpc.publicnode.com"],
@@ -27,33 +25,40 @@ RPC = {"base_sepolia": ["https://base-sepolia-rpc.publicnode.com", "https://base
 EXPLORER = {"base_sepolia": "https://sepolia.basescan.org/tx/", "unichain_sepolia": "https://sepolia.uniscan.xyz/tx/",
             "lasna": "https://lasna.reactscan.net/tx/"}
 BLOCK_S = {"base_sepolia": 0.2, "unichain_sepolia": 1.0, "lasna": 1.0}
+# widest getLogs span each chain's first RPC accepts: publicnode caps Base Sepolia at 50k blocks (about 2.8 h), Lasna
+# refuses spans over 30k; 25k elsewhere
+SPAN = {"base_sepolia": 50_000, "lasna": 25_000}
 # the loop's own order: the chains' clocks differ by a second or so, so steps sort by stage, then by time
 STAGE = {"verdict sealed": 0, "open requested": 1, "position opened": 2, "open rejected": 2, "open confirmed": 3,
          "price range": 4, "close at stop": 5, "close at target": 5, "position closed": 6, "close ignored": 6, "finished": 7}
 WHAT = {1: "open requested", 2: "close at stop", 3: "close at target", 4: "skipped: not a position", 5: "skipped: paused",
         6: "skipped: full", 7: "skipped: duplicate", 8: "skipped: no vault", 9: "open confirmed", 10: "finished",
         11: "gap in price coverage flagged", 12: "skipped: price range from before the open"}
-EVENTS = {
-    "VerdictSealed(uint256,bytes32,uint8,uint256,uint256,uint256,uint256,bytes32)": "verdict sealed",
-    "Decided(uint256,bytes32,uint8,uint256)": "decided",
-    "PositionOpened(uint256,bytes32,uint8,uint256,uint256,uint256,bytes32,uint256,uint256,uint256)": "position opened",
-    "PositionOpened(uint256,bytes32,uint8,uint256,uint256,uint256,bytes32,uint256,uint256)": "position opened",  # v1
-    "OpenRejected(uint256,bytes32,uint8)": "open rejected",
-    "PositionClosed(uint256,bytes32,uint8,uint256,uint256,int256,uint256,uint256)": "position closed",
-    "CloseIgnored(uint256,bytes32)": "close ignored",
-    "PriceRange(bytes32,uint256,uint256,uint256,uint256,uint256,bytes32)": "price range",
+# event topic = keccak256 of the signature, precomputed (`cast keccak "<signature>"`) so the script needs no Foundry
+# (hashlib's sha3_256 is NIST SHA-3, a different hash)
+TOPIC = {
+    # VerdictSealed(uint256,bytes32,uint8,uint256,uint256,uint256,uint256,bytes32)
+    "0x6fe147117e816dc549e683b2eda8e959ac22f125fae0c52310007346e8e61e20": "verdict sealed",
+    # Decided(uint256,bytes32,uint8,uint256)
+    "0xda21ccc8e7e40c7a4f83949e5de51a58dd2015ccade2749ba73e762169584bc5": "decided",
+    # PositionOpened(uint256,bytes32,uint8,uint256,uint256,uint256,bytes32,uint256,uint256,uint256)
+    "0xa7774076194e3e7f7ebb2a896fa5b708c79acb3b029dac859936ab7bfd95a4b8": "position opened",
+    # PositionOpened(uint256,bytes32,uint8,uint256,uint256,uint256,bytes32,uint256,uint256), v1
+    "0x9925a9d9347072bddace849b42e1947735cdf22b4adcf73eb753a4e56bf7ea1d": "position opened",
+    # OpenRejected(uint256,bytes32,uint8)
+    "0xa46f05efad9b90cbf01bfca6be70226c6353cb3cc9c0b4c4cf2d88bc845917d8": "open rejected",
+    # PositionClosed(uint256,bytes32,uint8,uint256,uint256,int256,uint256,uint256)
+    "0xb27f8283462afe02f513c7d75d49a7cc59801032e05f88291a4f771ca015aca9": "position closed",
+    # CloseIgnored(uint256,bytes32)
+    "0x5da645c591d518c967c1a170ed68c31f33e8d6e8a575b8487b6e2be771a8a95b": "close ignored",
+    # PriceRange(bytes32,uint256,uint256,uint256,uint256,uint256,bytes32)
+    "0xc04ca0147fa89b63f20695f1e2083ad059659e9be6053dedd29e441dcd8d1440": "price range",
 }
-def keccak_topic(signature: str) -> str:
-    """Event topic: Keccak-256 of the signature (hashlib's sha3_256 is NIST SHA-3, a different hash)."""
-    return subprocess.run([CAST, "keccak", signature], capture_output=True, text=True, check=True).stdout.strip()
-
-
-TOPIC = {keccak_topic(sig): name for sig, name in EVENTS.items()}
 PRICE_RANGE = next(t for t, name in TOPIC.items() if name == "price range")
 
 
 def rpc(net: str, method: str, params: list):
-    for url in RPC[net]:
+    for url in RPC[net] * 2:  # each RPC twice: one network hiccup (a DNS miss, a timeout) should not end the trace
         req = urllib.request.Request(url, headers={"Content-Type": "application/json", "User-Agent": "tally-reactive-trace/0.1"},
                                      data=json.dumps({"jsonrpc": "2.0", "method": method, "params": params, "id": 1}).encode())
         try:
@@ -74,7 +79,7 @@ def words(data: str) -> list[int]:
 
 def logs(net: str, address: str, seq: int, from_block: int) -> list[dict]:
     head = int(rpc(net, "eth_blockNumber", []), 16)
-    out, step = [], 25_000  # Lasna refuses getLogs spans over 30k blocks
+    out, step = [], SPAN.get(net, 25_000)
     for start in range(from_block, head + 1, step):
         out += rpc(net, "eth_getLogs", [{"address": address, "fromBlock": hex(start), "toBlock": hex(min(start + step - 1, head)),
                                          "topics": [None, "0x" + format(seq, "064x")]}])

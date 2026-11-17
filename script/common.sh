@@ -32,6 +32,12 @@ deploy() { # rpc contract value [args...]; prints the address, or forge's output
 }
 
 send() { # rpc to signature [args...]
-  local rpc="$1" to="$2"; shift 2
-  cast send --rpc-url "$rpc" --private-key "$ETH_PRIVATE_KEY" "$to" "$@" >/dev/null
+  local rpc="$1" to="$2" err; shift 2
+  for _ in 1 2 3; do
+    # a load-balanced RPC can lag one transaction behind a deploy it just confirmed: wait and resend
+    err=$(cast send --rpc-url "$rpc" --private-key "$ETH_PRIVATE_KEY" "$to" "$@" 2>&1 >/dev/null) && return 0
+    [[ $err == *"nonce too low"* ]] || { echo "$err" >&2; return 1; }
+    sleep 5
+  done
+  echo "$err" >&2; return 1
 }

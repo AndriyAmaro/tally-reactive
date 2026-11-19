@@ -300,13 +300,19 @@ contract PoolLoopForkTest is LoopSim {
         return _saw(address(reactive), [DECIDED, bytes32(seq), symbol, bytes32(uint256(what))]);
     }
 
+    function _refusesZero(address board_, address pm_, address quote_) internal {
+        // try/catch, not expectRevert: an expected revert on `new` ends the test at the first one
+        try new PoolReactive(CHAIN, DEST, board_, pm_, quote_) {
+            revert("deployed with a zero address");
+        } catch (bytes memory err) {
+            assertEq(bytes4(err), PoolReactive.ZeroAddress.selector);
+        }
+    }
+
     function test_needs_a_board_a_pool_manager_and_a_quote_token() public onFork {
-        vm.expectRevert(PoolReactive.ZeroAddress.selector);
-        new PoolReactive(CHAIN, DEST, address(0), address(PM), address(usd));
-        vm.expectRevert(PoolReactive.ZeroAddress.selector);
-        new PoolReactive(CHAIN, DEST, address(board), address(0), address(usd));
-        vm.expectRevert(PoolReactive.ZeroAddress.selector);
-        new PoolReactive(CHAIN, DEST, address(board), address(PM), address(0));
+        _refusesZero(address(0), address(PM), address(usd));
+        _refusesZero(address(board), address(0), address(usd));
+        _refusesZero(address(board), address(PM), address(0));
     }
 
     function test_the_vault_is_wired_once_and_never_to_zero() public onFork {

@@ -5,11 +5,12 @@ For each LONG or SHORT verdict in Tally Desk's public ledger it finds the first 
 the target (the stop first when one second reached both, the ledger's rule), then measures two things:
 
   - how long the level stayed tradeable: consecutive seconds whose candle still reached it;
-  - what closing late would cost: the last trade 5 s, 15 s, 1 min, 5 min and 15 min after the touch, against the level, in
+  - what closing late would cost: the last trade 3 s, 5 s, 7 s, 15 s, 1 min, 5 min and 15 min after the touch, against the level, in
     basis points and as a share of the move the verdict planned (entry to target, or entry to stop). Positive means a
     market exit at that moment fills worse than the level: a target gives back part of its gain, a stop loses more.
 
-5 s is this project's median from Binance's trade to the closed position; 15 s is about where the same exit would land
+3 s is the pool-driven loop's p90 from the swap that crosses a level to the closing swap, and 7 s one block of
+Reactive's previous version; 5 s is this project's median from Binance's trade to the closed position on paper; 15 s is about where the same exit would land
 if Reactive waited a ~7 s block or two, as on its previous version; one minute and five minutes are the usual
 cadences of a keeper or cron job that polls. Standard library only, public endpoints only, no key.
 
@@ -30,7 +31,7 @@ from decimal import Decimal
 LEDGER = "https://raw.githubusercontent.com/AndriyAmaro/tally-desk/otari/ledger/ledger.jsonl"
 # api.binance.com answers 451 to US addresses; Binance's public market-data mirror serves them the same candles, slower
 BINANCE = ["https://api.binance.com/api/v3/klines", "https://data-api.binance.vision/api/v3/klines"]
-DELAYS = (5, 15, 60, 300, 900)
+DELAYS = (3, 5, 7, 15, 60, 300, 900)
 MINUTE = 60
 
 
@@ -128,6 +129,9 @@ def summary(rows: list[dict]) -> None:
           f"{len({(r['symbol'], r['at']) for r in rows})} distinct seconds")
     print(f"the level stayed tradeable: median {statistics.median(w):g} s; "
           f"{sum(x <= 5 for x in w) / n:.0%} of touches for 5 s or less, {sum(x <= 60 for x in w) / n:.0%} for a minute or less")
+    # an exit that lands while the level still trades can fill at it: the share each loop speed still catches
+    print("the level still traded " + ", ".join(f"{d} s after the touch on {sum(x > d for x in w) / n:.0%}" for d in (3, 7, 14))
+          + " of touches (3 s: the pool loop's p90; 7 s and 14 s: one and two blocks of Reactive's previous version)")
     for kind, what in (("target", "gain given back"), ("stop", "loss beyond the plan")):
         rs = [r for r in rows if r["kind"] == kind]
         print(f"\n{kind}s ({len(rs)}): a market exit after the touch, against the level (positive is worse)")

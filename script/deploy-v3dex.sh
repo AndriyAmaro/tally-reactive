@@ -4,6 +4,9 @@
 #   script/deploy-v3dex.sh pools   test tokens, the mirror, one v4 pool per symbol at Binance's price, liquidity
 #   script/deploy-v3dex.sh loop    TallyReactive on Lasna (paused) and DexVault on Unichain, markets, stock, wiring
 # Unpause with setPaused(false) once the bridge runs v3-DEX.
+#   script/deploy-v3dex.sh poolloop  PoolReactive on Lasna and a DexVault on the same pools: closes come from the
+#                                    pools' own swaps, so no relay sits between the market and a close
+#                                    (writes deployments/v4pool.json)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 source script/common.sh
@@ -95,8 +98,44 @@ PY
   echo "vault wired, markets set; wrote $OUT"
 }
 
+poolloop() {
+  local ORIGIN=base_sepolia REACTIVE_FUND="${REACTIVE_FUND:-1ether}" VAULT_FUND="${VAULT_FUND:-0.004ether}"
+  local out4=deployments/v4pool.json
+  net_info "$ORIGIN"; local origin_id=$CHAIN_ID
+  net_info "$DEST"; local dest_id=$CHAIN_ID dest_proxy=$PROXY
+  local board usd reactive vault
+  board=$(python3 -c "import json;print(json.load(open('deployments/$ORIGIN.json'))['board'])")
+  usd=$(field "['quote']")
+  reactive=$(deploy lasna src/PoolReactive.sol:PoolReactive "$REACTIVE_FUND" "$origin_id" "$dest_id" "$board" \
+    "$POOL_MANAGER" "$usd")
+  vault=$(deploy "$DEST" src/DexVault.sol:DexVault "$VAULT_FUND" "$dest_proxy" "$reactive" "$POOL_MANAGER" "$usd" 100)
+  echo "PoolReactive lasna $reactive; DexVault $DEST $vault"
+  for s in "${SYMBOLS[@]}"; do
+    local base key
+    base=$(field "['markets']['$s']['base']")
+    key="($(field "['markets']['$s']['currency0']"),$(field "['markets']['$s']['currency1']"),$FEE,$SPACING,0x0000000000000000000000000000000000000000)"
+    send lasna "$reactive" "addMarket(bytes32,(address,address,uint24,int24,address))" "$(symbol32 "$s")" "$key"
+    send "$DEST" "$vault" "setMarket(bytes32,(address,address,uint24,int24,address))" "$(symbol32 "$s")" "$key"
+    send "$DEST" "$base" "mint(address,uint256)" "$vault" 100000000000000 # 1,000,000 of the asset, for shorts and tryouts
+  done
+  send "$DEST" "$usd" "mint(address,uint256)" "$vault" 10000000000000000 # 100,000,000 tUSD, for longs and buybacks
+  send lasna "$reactive" "setVault(address)" "$vault"
+  python3 - "$OUT" "$out4" "$reactive" "$vault" "$dest_proxy" "$board" "$POOL_MANAGER" <<'PY'
+import json, sys, datetime
+src, path, reactive, vault, proxy, board, pm = sys.argv[1:]
+d = json.load(open(src))
+out = {k: d[k] for k in ("origin", "dest", "dest_chain_id", "fee", "tick_spacing", "quote", "mirror", "markets")}
+out["version"] = "v4-pool"
+out.update(reactive=reactive, vault=vault, callback_proxy=proxy, board=board, pool_manager=pm,
+           deployed_at=datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"))
+json.dump(out, open(path, "w"), indent=1)
+PY
+  echo "pool loop wired; wrote $out4"
+}
+
 case "${1:-}" in
   pools) pools ;;
   loop) loop ;;
-  *) echo "usage: $0 pools|loop" >&2; exit 2 ;;
+  poolloop) poolloop ;;
+  *) echo "usage: $0 pools|loop|poolloop" >&2; exit 2 ;;
 esac

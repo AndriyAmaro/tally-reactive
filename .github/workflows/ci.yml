@@ -22,7 +22,7 @@ jobs:
       - run: forge test -vv
 
   fork:
-    name: DexVault on a Unichain Sepolia fork
+    name: DexVault and the pool-driven loop on a Unichain Sepolia fork
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -31,7 +31,7 @@ jobs:
       - uses: foundry-rs/foundry-toolchain@v1
         with:
           version: v1.9.0
-      - run: forge test -vv --match-path test/DexVault.fork.t.sol
+      - run: forge test -vv --match-path 'test/*.fork.t.sol'
         env:
           DEX_FORK: "1" # the real Uniswap v4 PoolManager, through the public RPC
 

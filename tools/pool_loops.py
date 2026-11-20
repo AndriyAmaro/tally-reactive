@@ -4,7 +4,7 @@
 For each position or order the vault closed: the Unichain block of the pool swap that crossed the level (the vault
 records it as triggerBlock, straight from the reactive contract's callback), the block of the closing swap, the
 seconds between the two by block timestamps, the price that swap left the pool at, the level, and the fill against
-the level in basis points. Nothing is read from the bridge or from this team's servers.
+the level and against the crossing swap's price in basis points. Nothing is read from the bridge or from this team's servers.
 
   python3 tools/pool_loops.py                 # table and summary
   python3 tools/pool_loops.py --json out.json # also writes every loop as JSON
@@ -13,13 +13,13 @@ import argparse
 import json
 import statistics
 import subprocess
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 CAST = str(Path.home() / ".foundry/bin/cast")
-RPC = "https://unichain-sepolia-rpc.publicnode.com"  # the official RPC caps eth_getLogs at 1,000 blocks
+RPC = "https://sepolia.unichain.org"  # caps eth_getLogs at 1,000 blocks, but keeps the history publicnode prunes
 LASNA = "https://lasna-rpc.rnk.dev/"  # caps eth_getLogs at 1,000 blocks
-CHUNK = 40_000
 DEP = json.loads((ROOT / "deployments/v4pool.json").read_text())
 E8 = 10**8
 ORDER_SEQ_BASE = 1 << 128
@@ -39,12 +39,20 @@ SWAP = topic("Swap(bytes32,address,int128,int128,uint160,uint128,int24,uint24)")
 
 
 def logs(address: str, first: int, last: int, *topics: str) -> list[dict]:
-    out = []
-    for lo in range(first, last + 1, CHUNK):
-        part = cast("logs", "--rpc-url", RPC, "--address", address, "--from-block", str(lo),
-                    "--to-block", str(min(lo + CHUNK - 1, last)), "--json", *topics)
-        out += json.loads(part)
-    return out
+    from concurrent.futures import ThreadPoolExecutor
+
+    def chunk(lo: int) -> list[dict]:
+        for attempt in range(6):  # the official RPC rate-limits parallel calls: back off and ask again
+            try:
+                return json.loads(cast("logs", "--rpc-url", RPC, "--address", address, "--from-block", str(lo),
+                                       "--to-block", str(min(lo + 999, last)), "--json", *topics))
+            except subprocess.CalledProcessError:
+                if attempt == 5:
+                    raise
+                time.sleep(2 ** attempt)
+
+    with ThreadPoolExecutor(4) as ex:
+        return [lg for part in ex.map(chunk, range(first, last + 1, 1000)) for lg in part]
 
 
 def words(data: str) -> list[int]:
@@ -109,6 +117,8 @@ def loops(span: int) -> list[dict]:
             "side": "LONG" if side == LONG else "SHORT", "reason": "stop" if reason == STOP else "target",
             "level": level / E8, "pool_price_at_trigger": trigger / E8, "fill": exit_ / E8,
             "fill_vs_level_bps": round(edge_bps(side, reason, exit_, level), 1),
+            # the same distance from the price the crossing swap left: what the close itself cost, the pool fee included
+            "fill_vs_crossing_bps": round(edge_bps(side, reason, exit_, trigger), 1),
             "pnl_tusd": signed(pnl) / E8 if seq < ORDER_SEQ_BASE else None,
             "trigger_block": trigger_block, "close_block": closed_block,
             "seconds": timestamp(closed_block) - timestamp(trigger_block),
@@ -129,13 +139,15 @@ def main() -> None:
     rows = loops(a.span)
     for r in rows:
         print(f"{r['kind']:7} {r['symbol']:8} {r['side']:5} {r['reason']:6} level {r['level']:<12} fill {r['fill']:<12} "
-              f"{r['fill_vs_level_bps']:+6.1f} bps  {r['seconds']} s  crossing {r['crossing_swap_tx']}  "
+              f"{r['fill_vs_level_bps']:+6.1f} bps (vs crossing {r['fill_vs_crossing_bps']:+5.1f})  {r['seconds']} s  crossing {r['crossing_swap_tx']}  "
               f"lasna {r['lasna_decision_tx']}  close {r['close_tx']}")
     if rows:
         secs = sorted(r["seconds"] for r in rows)
         p90 = secs[min(len(secs) - 1, round(0.9 * (len(secs) - 1)))]
         print(f"\n{len(rows)} loops: crossing swap to closing swap p50 {statistics.median(secs)} s, p90 {p90} s, "
-              f"max {secs[-1]} s; fill vs level median {statistics.median(r['fill_vs_level_bps'] for r in rows):+.1f} bps")
+              f"max {secs[-1]} s; fill vs level median {statistics.median(r['fill_vs_level_bps'] for r in rows):+.1f} bps, "
+              f"vs the crossing swap's price median {statistics.median(r['fill_vs_crossing_bps'] for r in rows):+.1f} bps "
+              f"(the pool fee is {DEP['fee'] / 100:g} bps)")
     if a.json:
         Path(a.json).write_text(json.dumps(rows, indent=1))
 

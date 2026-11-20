@@ -1,0 +1,70 @@
+#!/usr/bin/env python3
+"""Keeps KEEP tryout orders armed per market on the v4-pool vault, alternating LONG and SHORT, so the pool-driven loop
+gets enough runs to report a distribution. It only ARMS orders (what any wallet can do); every close still comes from
+a swap in the pool, decided on Lasna. The key goes to cast through --private-key and is never printed.
+  python3 tools/tryout_keeper.py           # forever
+  python3 tools/tryout_keeper.py --once
+"""
+import json
+import os
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+CAST = str(Path.home() / ".foundry/bin/cast")
+REPO = Path(__file__).resolve().parent.parent
+DEP = json.loads((REPO / "deployments/v4pool.json").read_text())
+EVERY_S = 7200  # each market re-armed at most every two hours: every loop costs the reactive contract about 4 reacts
+KEEP = 1  # 2 holds one LONG and one SHORT, so a move past 15 bps either way closes both
+# below this the reactive contract would run into debt with the system contract and stop deciding: no arming then
+MIN_REACTIVE_WEI = 3 * 10**17
+
+
+def _key() -> str:
+    """The testnet key, from the same file script/common.sh reads (KEY_FILE overrides it); never printed."""
+    d = json.loads(Path(os.environ.get("KEY_FILE", Path.home() / ".config/tally-reactive/deployer.json")).read_text())["data"]
+    return (d[0] if isinstance(d, list) else d)["private_key"]
+
+
+KEY = _key()
+
+
+def cast(*args: str) -> str:
+    out = subprocess.run([CAST, *args], capture_output=True, text=True, cwd=REPO, timeout=120)
+    if out.returncode != 0:
+        raise RuntimeError((out.stderr or out.stdout).replace(KEY, "<key>").strip()[-300:])
+    return out.stdout.strip()
+
+
+def main() -> None:
+    side = {s: 1 for s in DEP["markets"]}
+    while True:
+        stamp = time.strftime("%Y-%m-%d %H:%M:%S")
+        try:
+            funds = int(cast("balance", DEP["reactive"], "--rpc-url", "lasna"))
+        except Exception as err:
+            funds = 0
+            print(stamp, "ERROR reading the reactive balance", str(err)[:300], flush=True)
+        for s in DEP["markets"] if funds >= MIN_REACTIVE_WEI else ():
+            try:
+                b32 = cast("--format-bytes32-string", s)
+                live = int(cast("call", DEP["vault"], "liveOrders(bytes32)(uint256)", b32, "--rpc-url", "unichain_sepolia").split()[0])
+                for _ in range(KEEP - live):
+                    out = cast("send", DEP["vault"], "tryout(bytes32,uint8)", b32, str(side[s]), "--rpc-url",
+                               "unichain_sepolia", "--private-key", KEY)
+                    tx = next((l.split()[-1] for l in out.splitlines() if l.startswith("transactionHash")), "?")
+                    print(stamp, s, "armed", "LONG" if side[s] == 1 else "SHORT", tx, flush=True)
+                    side[s] = 3 - side[s]
+                    time.sleep(4)  # a load-balanced RPC can lag one nonce behind
+            except Exception as err:  # one market's failure never stops the others
+                print(stamp, s, "ERROR", str(err)[:300], flush=True)
+        if funds < MIN_REACTIVE_WEI:
+            print(stamp, f"SKIPPED reactive has {funds / 1e18:.3f} lREACT, floor {MIN_REACTIVE_WEI / 1e18:g}", flush=True)
+        if "--once" in sys.argv:
+            return
+        time.sleep(EVERY_S)
+
+
+if __name__ == "__main__":
+    main()

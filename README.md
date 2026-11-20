@@ -11,6 +11,7 @@
 [![Foundry tests: 96 passing](https://img.shields.io/badge/Foundry%20tests-96%20passing-23784a)](#tested-like-it-matters)
 [![License: MIT](https://img.shields.io/badge/license-MIT-555)](LICENSE)
 
+[Quickstart](#quickstart-one-loop-end-to-end) &nbsp;|&nbsp;
 [One loop, three hashes](#one-loop-three-hashes) &nbsp;|&nbsp;
 [Run a loop yourself](#run-a-loop-yourself) &nbsp;|&nbsp;
 [Every loop, timed](#every-loop-timed) &nbsp;|&nbsp;
@@ -30,6 +31,22 @@
   <tr><td align="right"><b>0</b></td><td>relays, keepers or bridges in the close path: the trigger is the pool's own <code>Swap</code> event, and the vault takes a close only from the Reactive callback proxy on behalf of this contract</td></tr>
   <tr><td align="right"><b>96</b></td><td>Foundry tests, 40 of them against the real Uniswap v4 PoolManager on a fork of Unichain Sepolia; CI on every push</td></tr>
 </table>
+
+## Quickstart: one loop, end to end
+
+The whole product in three steps, each from your own terminal, no key in this repo and no server of ours:
+
+1. **Arm a tryout order** on the vault's test stock (any wallet with a little Unichain Sepolia ETH for gas; `1` is LONG, `2` is SHORT):
+   ```bash
+   cast send 0xA3A18819AAB2015d060BE4E63Cc6FA5fa4872Dc3 "tryout(bytes32,uint8)" \
+     $(cast --format-bytes32-string ETHUSDT) 1 \
+     --rpc-url https://sepolia.unichain.org --account <your testnet account>
+   ```
+   The vault sets a stop and a target 15 bps either side of the pool price.
+2. **Wait for a pool swap past either level** (on these test pools, usually our aligner following Binance). A Reactive contract on Lasna reads that swap, decides the close in `react()`, and the vault swaps the position out: three hashes, the crossing swap, the Lasna decision, the closing swap (one real loop, hashed in full, is [one loop, three hashes](#one-loop-three-hashes)).
+3. **Time it yourself:** `python3 tools/pool_loops.py` lists every loop with those three hashes and the seconds between the crossing swap and the close, from public RPCs only (full output in [every loop, timed](#every-loop-timed)).
+
+That is the loop the track grades. Everything below it (the AI desk, the two earlier deployments, the price aligner) feeds or precedes this loop and is context, not the close path.
 
 ## What the judges asked for, and where it is
 

@@ -236,8 +236,8 @@ times each loop by block timestamps. Standard library and public endpoints only,
 ## What the seconds are worth
 
 A close that lands seconds after the touch still finds the market near the level; a late one fills wherever the market
-has gone. `tools/seconds.py` replays every stop and target the AI desk set since 2026-10-17 against Binance's
-one-second candles: 562 verdicts, 561 touches (177 targets, 384 stops). For each touch it finds the first second
+has gone. `tools/seconds.py` replays every stop and target the AI desk set from 2026-10-17 to 2026-11-19 11:00 UTC
+against Binance's one-second candles: 562 verdicts, 561 touches (177 targets, 384 stops). For each touch it finds the first second
 Binance traded at the level, then reads the market 3 s later (this loop's p90), 7 s and 14 s later (one and two
 blocks of Reactive's previous version), and at the cadences of a keeper or a cron job.
 
@@ -259,7 +259,8 @@ blocks of Reactive's previous version), and at the cadences of a keeper or a cro
 Shares are of the move the verdict planned (entry to target, or entry to stop); negative means the exit would have
 filled better than the level. The median stop does not get worse with time, since prices often bounce off a stop, but
 its bad tail grows. `python3 tools/seconds.py` reruns it from the public ledger and Binance's public candles in about a
-minute.
+minute, with the same cut, since the desk keeps adding verdicts. `--as-of now` takes the whole ledger: on 2026-11-24 that
+was 576 verdicts and 574 touches, with the level still trading 3 s after the touch on 69%, 7 s after on 51%.
 
 ## Why this needs Reactive Omni
 
@@ -298,7 +299,7 @@ minute.
 - **A failed close can be retried, and an order can always be withdrawn.** Pausing blocks new opens only. A close that
   cannot fill whole emits `CloseFailed`, and anyone can retry it (`retryClose`); a callback delivered twice closes once
   (`CloseIgnored`). The vault reports business problems as events instead of reverting, so the reactive contract
-  learns how every callback ended. What the contracts cannot repair is a message that never arrives: on 2026-11-23 the
+  learns how every callback ended; a failed close stays Closing on Lasna until a retry closes it. What the contracts cannot repair is a message that never arrives: on 2026-11-23 the
   close callback for order 57 and the open callback for verdict 876 never reached the vault, and orders 11 and 12 were
   never registered on Lasna. Cancelling an order clears it on both sides, so on 2026-11-24 we cancelled 11, 12 and 57,
   and `tools/tryout_keeper.py` now cancels and re-arms any of its orders still open after four hours. Verdict 876 still
@@ -378,7 +379,7 @@ loop belongs to exactly one design:
   open.
 - **The AI desk stays as one input.** [Tally Desk](https://github.com/AndriyAmaro/tally-desk), an autonomous
   paper-trading agent, seals its verdicts to the board on Base Sepolia, and `PoolReactive` opens a position on
-  Unichain for each LONG or SHORT one. Three of its verdicts, SHORT on BTC, ETH and SOL, opened positions on this vault and closed at their targets on 2026-11-20 ([BTC](https://sepolia.uniscan.xyz/tx/0x4921464b87b1496b7abfcdd2b0d96457a1171ea84e2da1e3bff0a51b3982c65e), [ETH](https://sepolia.uniscan.xyz/tx/0xbf98a365269636a879b63dc2339d0a46662cd7a0e0e7d4981614912edd2fc422), [SOL](https://sepolia.uniscan.xyz/tx/0xa4466ce98dafadb7bc575bbc9ecb0360422374cc419bc2e603a0191afa96da9f)), each two to three seconds after the swap that crossed.
+  Unichain for each LONG or SHORT one. Eleven of its verdicts have opened positions on this vault and closed, each two to three seconds after the swap that crossed: four at their targets, seven at their stops. The first three, SHORT on BTC, ETH and SOL, closed at their targets on 2026-11-20 ([BTC](https://sepolia.uniscan.xyz/tx/0x4921464b87b1496b7abfcdd2b0d96457a1171ea84e2da1e3bff0a51b3982c65e), [ETH](https://sepolia.uniscan.xyz/tx/0xbf98a365269636a879b63dc2339d0a46662cd7a0e0e7d4981614912edd2fc422), [SOL](https://sepolia.uniscan.xyz/tx/0xa4466ce98dafadb7bc575bbc9ecb0360422374cc419bc2e603a0191afa96da9f)).
 
 ## Reproduce
 

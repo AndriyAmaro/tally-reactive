@@ -14,7 +14,8 @@ Reactive's previous version; 5 s is this project's median from Binance's trade t
 if Reactive waited a ~7 s block or two, as on its previous version; one minute and five minutes are the usual
 cadences of a keeper or cron job that polls. Standard library only, public endpoints only, no key.
 
-  python3 tools/seconds.py                        the whole public ledger (about a minute)
+  python3 tools/seconds.py                        the ledger as the README measured it (about a minute)
+  python3 tools/seconds.py --as-of now            the whole ledger, today's verdicts included
   python3 tools/seconds.py --ledger ledger.jsonl  a local copy
   python3 tools/seconds.py --json out.json        also every touch, one row each
 """
@@ -33,6 +34,8 @@ LEDGER = "https://raw.githubusercontent.com/AndriyAmaro/tally-desk/otari/ledger/
 BINANCE = ["https://api.binance.com/api/v3/klines", "https://data-api.binance.vision/api/v3/klines"]
 DELAYS = (3, 5, 7, 15, 60, 300, 900)
 MINUTE = 60
+# the ledger keeps growing, so the README's figures name their cut: verdicts and candles before this instant
+AS_OF = "2026-11-19T11:00:00+00:00"
 
 
 def get(url: str):
@@ -147,10 +150,12 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--ledger", help="a local copy of ledger.jsonl (default: the public one)")
     ap.add_argument("--json", help="write every touch to this file")
+    ap.add_argument("--as-of", default=AS_OF, help=f"ISO time to cut the ledger and the candles at, or 'now' (default {AS_OF})")
     args = ap.parse_args()
     lines = open(args.ledger) if args.ledger else urllib.request.urlopen(LEDGER, timeout=120).read().decode().splitlines()
-    ps = positions(lines)
-    now = int(time.time()) // MINUTE * MINUTE - MINUTE
+    cut = int(time.time()) if args.as_of == "now" else int(datetime.fromisoformat(args.as_of).timestamp())
+    ps = [p for p in positions(lines) if p["t0"] < cut]
+    now = min(int(time.time()), cut) // MINUTE * MINUTE - MINUTE
     minutes, order, page = {}, {}, 1000 * MINUTE
     with ThreadPoolExecutor(8) as pool:  # a month of minutes in pages of 1,000, eight at a time
         for sym in sorted({p["symbol"] for p in ps}):

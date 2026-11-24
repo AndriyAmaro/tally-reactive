@@ -262,10 +262,14 @@ minute.
   ([order 9's](https://sepolia.uniscan.xyz/tx/0xa973872277a6a0bd9440d81e67922ef6d00df0139585e4bd44c36813213807a3) used 223,630).
 - **Orders are checked against the pool.** The vault refuses levels on the wrong side of the pool's price and markets
   without a pool; a market must have tUSD on one side and no hook, and is set once per symbol and once per pool.
-- **Nothing gets stuck.** Pausing blocks new opens only; a close always goes through. A close that cannot fill whole
-  emits `CloseFailed`, and anyone can retry it (`retryClose`); a callback delivered twice closes once
+- **A failed close can be retried, and an order can always be withdrawn.** Pausing blocks new opens only. A close that
+  cannot fill whole emits `CloseFailed`, and anyone can retry it (`retryClose`); a callback delivered twice closes once
   (`CloseIgnored`). The vault reports business problems as events instead of reverting, so the reactive contract
-  learns how every callback ended.
+  learns how every callback ended. What the contracts cannot repair is a message that never arrives: on 2026-11-23 the
+  close callback for order 57 and the open callback for verdict 876 never reached the vault, and orders 11 and 12 were
+  never registered on Lasna. Cancelling an order clears it on both sides, so on 2026-11-24 we cancelled 11, 12 and 57,
+  and `tools/tryout_keeper.py` now cancels and re-arms any of its orders still open after four hours. Verdict 876 still
+  holds one of SOL's eight verdict slots on Lasna.
 - **An order is its owner's.** Only the owner can cancel it, a deposit goes back on cancel, and a close pays the
   owner, never the vault.
 

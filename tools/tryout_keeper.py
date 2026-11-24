@@ -19,6 +19,11 @@ EVERY_S = 7200  # each market re-armed at most every two hours: every loop costs
 KEEP = 1  # 2 holds one LONG and one SHORT, so a move past 15 bps either way closes both
 # below this the reactive contract would run into debt with the system contract and stop deciding: no arming then
 MIN_REACTIVE_WEI = 3 * 10**17
+# every aligning swap moves a pool at least 20 bps, past both 15 bps levels, so a healthy order closes within the hour;
+# one still open after this lost an event or a callback on the way (seen 2026-11-23) and is cancelled, then re-armed
+STALE_S = 4 * 3600
+ORDER_SEQ_BASE = 1 << 128
+POSITION = "positions(uint256)(bytes32,uint8,bool,uint8,uint256,uint256,uint256,uint256,uint256,uint256,uint256)"
 
 
 def _key() -> str:
@@ -37,8 +42,37 @@ def cast(*args: str) -> str:
     return out.stdout.strip()
 
 
+def our_open_orders(b32: str, want: int) -> list[int]:
+    """Up to `want` of the deployer's orders on one market still open on the vault, newest first."""
+    me = cast("wallet", "address", "--private-key", KEY).lower()
+    n = int(cast("call", DEP["vault"], "orderCount()(uint256)", "--rpc-url", "unichain_sepolia").split()[0])
+    found = []
+    for seq in range(ORDER_SEQ_BASE + n, ORDER_SEQ_BASE, -1):
+        if len(found) >= want:
+            break
+        p = [line.split()[0] for line in cast("call", DEP["vault"], POSITION, str(seq), "--rpc-url", "unichain_sepolia").splitlines()]
+        if p[0].lower() != b32.lower() or p[2] != "false":
+            continue
+        owner = cast("call", DEP["vault"], "orders(uint256)(address,bool)", str(seq), "--rpc-url", "unichain_sepolia").split()[0]
+        if owner.lower() == me:
+            found.append(seq)
+    return found
+
+
+def cancel_stale(stamp: str, s: str, b32: str, live: int) -> int:
+    """Cancels the deployer's open orders on a market that saw no close for STALE_S; returns how many are left live."""
+    for seq in our_open_orders(b32, live):
+        out = cast("send", DEP["vault"], "cancel(uint256)", str(seq), "--rpc-url", "unichain_sepolia", "--private-key", KEY)
+        tx = next((l.split()[-1] for l in out.splitlines() if l.startswith("transactionHash")), "?")
+        print(stamp, s, "cancelled stale order", seq - ORDER_SEQ_BASE, tx, flush=True)
+        live -= 1
+        time.sleep(4)  # same nonce lag as arming
+    return live
+
+
 def main() -> None:
     side = {s: 1 for s in DEP["markets"]}
+    free = {s: time.time() for s in DEP["markets"]}  # last time each market had room for a new order
     while True:
         stamp = time.strftime("%Y-%m-%d %H:%M:%S")
         try:
@@ -50,6 +84,11 @@ def main() -> None:
             try:
                 b32 = cast("--format-bytes32-string", s)
                 live = int(cast("call", DEP["vault"], "liveOrders(bytes32)(uint256)", b32, "--rpc-url", "unichain_sepolia").split()[0])
+                if live < KEEP:
+                    free[s] = time.time()
+                elif time.time() - free[s] > STALE_S:
+                    live = cancel_stale(stamp, s, b32, live)
+                    free[s] = time.time()
                 for _ in range(KEEP - live):
                     out = cast("send", DEP["vault"], "tryout(bytes32,uint8)", b32, str(side[s]), "--rpc-url",
                                "unichain_sepolia", "--private-key", KEY)

@@ -14,6 +14,7 @@ import json
 import statistics
 import subprocess
 import time
+from datetime import datetime
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -133,10 +134,12 @@ def main() -> None:
     # a long sold above its stop, and a short bought back above its target, are on opposite sides of the level
     assert edge_bps(LONG, STOP, 101, 100) == 100.0 and edge_bps(2, TARGET, 101, 100) == -100.0
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--span", type=int, default=400_000, help="blocks back from the head to scan (1 s blocks)")
+    ap.add_argument("--span", type=int, help="blocks back from the head to scan (1 s blocks); default: since the deployment")
     ap.add_argument("--json")
     a = ap.parse_args()
-    rows = loops(a.span)
+    # a fixed default would drop the first loops as the head moves on; an hour of margin covers the deploy itself
+    deployed = datetime.fromisoformat(DEP["deployed_at"].replace("Z", "+00:00")).timestamp()
+    rows = loops(a.span or int(time.time() - deployed) + 3600)
     for r in rows:
         print(f"{r['kind']:7} {r['symbol']:8} {r['side']:5} {r['reason']:6} level {r['level']:<12} fill {r['fill']:<12} "
               f"{r['fill_vs_level_bps']:+6.1f} bps (vs crossing {r['fill_vs_crossing_bps']:+5.1f})  {r['seconds']} s  crossing {r['crossing_swap_tx']}  "

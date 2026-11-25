@@ -27,14 +27,14 @@
 <table>
   <tr><td align="right"><b>2&nbsp;s&nbsp;/&nbsp;3&nbsp;s</b></td><td>median and p90 from the swap that crossed a stop or a target to the swap that closed the position, over 68 loops on the current deployment (slowest 3 s), by Unichain block timestamps; every loop has its three hashes: the crossing swap, the decision on Lasna, the closing swap</td></tr>
   <tr><td align="right"><b>5&nbsp;bps</b></td><td>what each close paid against the price the crossing swap left in the pool: the pool's 0.05% fee, and nothing for the wait</td></tr>
-  <tr><td align="right"><b>70%&nbsp;/&nbsp;52%</b></td><td>of 561 real touches of an AI desk's stops and targets, the share where Binance still traded at the level 3 s after the touch, against 7 s, one block of Reactive's previous version (<a href="#what-the-seconds-are-worth">what the seconds are worth</a>)</td></tr>
+  <tr><td align="right"><b>70%&nbsp;/&nbsp;52%</b></td><td>of 561 real touches of an AI trading desk's stops and targets, the share where Binance still traded at the level 3 s after the touch, against 7 s, one block of Reactive's previous version (<a href="#what-the-seconds-are-worth">what the seconds are worth</a>)</td></tr>
   <tr><td align="right"><b>0</b></td><td>relays, keepers or bridges in the close path: the trigger is the pool's own <code>Swap</code> event, and the vault takes a close only from the Reactive callback proxy on behalf of this contract</td></tr>
   <tr><td align="right"><b>96</b></td><td>Foundry tests, 40 of them against the real Uniswap v4 PoolManager on a fork of Unichain Sepolia; CI on every push</td></tr>
 </table>
 
 ## Quickstart: one loop, end to end
 
-The whole product in three steps, each from your own terminal, no key in this repo and no server of ours:
+The whole product in three steps, each from your own terminal, with no key in this repo:
 
 1. **Arm a tryout order** on the vault's test stock (any wallet with a little Unichain Sepolia ETH for gas; `1` is LONG, `2` is SHORT):
    ```bash
@@ -43,7 +43,7 @@ The whole product in three steps, each from your own terminal, no key in this re
      --rpc-url https://sepolia.unichain.org --account <your testnet account>
    ```
    The vault sets a stop and a target 15 bps either side of the pool price.
-2. **Wait for a pool swap past either level** (on these test pools, usually our aligner following Binance). A Reactive contract on Lasna reads that swap, decides the close in `react()`, and the vault swaps the position out: three hashes, the crossing swap, the Lasna decision, the closing swap (one real loop, hashed in full, is [one loop, three hashes](#one-loop-three-hashes)).
+2. **Wait for a pool swap past either level.** On these test pools that swap usually comes from our aligner, a script that swaps a pool back to Binance's price once it has drifted more than 20 bps, checking every five minutes, so on a quiet market the wait can be an hour or more ([where the prices come from](#what-this-does-not-show)). A Reactive contract on Lasna reads that swap, decides the close in `react()`, and the vault swaps the position out: three hashes, the crossing swap, the Lasna decision, the closing swap (one real loop, hashed in full, is [one loop, three hashes](#one-loop-three-hashes)).
 3. **Time it yourself:** `python3 tools/pool_loops.py` lists every loop with those three hashes and the seconds between the crossing swap and the close, from public RPCs only (full output in [every loop, timed](#every-loop-timed)).
 
 That is the loop the track grades. Everything below it (the AI desk, the two earlier deployments, the price aligner) feeds or precedes this loop and is context, not the close path.
@@ -62,8 +62,8 @@ That is the loop the track grades. Everything below it (the AI desk, the two ear
 ## How it works
 
 Three test markets, BTC, ETH and SOL against a test dollar (tUSD), are Uniswap v4 pools on Unichain Sepolia with the
-0.05% fee and no hook. `DexVault` holds positions and orders in them. `PoolReactive`, on Reactive Lasna, decides when
-each one closes.
+0.05% fee and no hook. `DexVault` holds positions and orders in them. `PoolReactive`, on Lasna (Reactive Network's
+testnet, where gas is paid in test REACT, lREACT), decides when each one closes.
 
 ```mermaid
 sequenceDiagram
@@ -99,7 +99,7 @@ sequenceDiagram
    the PoolManager, pays the output to the order's owner (a verdict position's result stays in the vault) and emits
    `PositionClosed`.
 4. **The book stays in step.** `PoolReactive` follows the vault's six events (opened, rejected, closed, ignored, order
-   placed, order cancelled) and confirms, finishes or drops each position from them.
+   placed, order canceled) and confirms, finishes or drops each position from them.
 
 Nothing off-chain sits between the crossing swap and the close: the event that triggers it is the pool's own.
 
@@ -135,7 +135,9 @@ cast send 0xA3A18819AAB2015d060BE4E63Cc6FA5fa4872Dc3 "tryout(bytes32,uint8)" \
 `1` is LONG and `2` is SHORT; `BTCUSDT` and `SOLUSDT` work too. The vault sets the stop and the target 15 bps either
 side of the pool's price. When a swap moves the pool past either level, the close swap pays you the output: tUSD for a
 LONG, the asset for a SHORT. `python3 tools/pool_loops.py` then lists your loop with its three hashes. A market holds
-four open orders at most (`OrdersFull` otherwise); our own script keeps one of them armed per market.
+four open orders at most (`OrdersFull` otherwise), shared by every wallet; our own script keeps one of them armed per
+market. An order stays until it closes or its owner cancels it, so a wallet that parked four orders far from the
+price would block new ones on that market; a mainnet version needs a cap per owner.
 
 ## Every loop, timed
 
@@ -226,7 +228,8 @@ times each loop by block timestamps. Standard library and public endpoints only,
 - **Two to three seconds, every time.** Unichain makes a block a second. The loop takes two or three: the crossing
   swap, `react()` on Lasna about a second later, the closing swap in the next block or the one after.
 - **The close costs the fee.** Against the price the crossing swap left in the pool, every close filled 5.0 to
-  5.1 bps worse: the pool's 0.05% fee and at most a tenth of a basis point of price impact. The wait cost nothing.
+  5.1 bps worse: the pool's 0.05% fee and at most a tenth of a basis point of price impact. Nobody else trades these
+  pools, so here the wait cost nothing; on a busy pool, the seconds cost what [the next section](#what-the-seconds-are-worth) measures.
 - **The rest is the crossing swap.** Against the level, fills range from -100.2 to +415.1 bps (median -8.1). The
   difference is the crossing swap itself: an aligning swap moves the pool to Binance's price in one step, so it can
   land past a level, either way. The widest came on 2026-11-20, in a falling market: the first aligning swap after
@@ -238,14 +241,14 @@ times each loop by block timestamps. Standard library and public endpoints only,
 A close that lands seconds after the touch still finds the market near the level; a late one fills wherever the market
 has gone. `tools/seconds.py` replays every stop and target the AI desk set from 2026-10-17 to 2026-11-19 11:00 UTC
 against Binance's one-second candles: 562 verdicts, 561 touches (177 targets, 384 stops). For each touch it finds the first second
-Binance traded at the level, then reads the market 3 s later (this loop's p90), 7 s and 14 s later (one and two
-blocks of Reactive's previous version), and at the cadences of a keeper or a cron job.
+Binance traded at the level, then reads the market 3 s later (this loop's p90), 7 s and 15 s later (a block, or a
+block or two, of Reactive's previous version, about 7 s each), and at the cadences of a keeper or a cron job.
 
 - **Touches are brief.** The price stayed at or beyond the level for a median of 8 seconds; 42% of touches lasted 5
-  seconds or less. The level still traded 3 s after the touch on **70%** of them, 7 s after on **52%**, 14 s after on
-  **41%**.
+  seconds or less. The level still traded 3 s after the touch on **70%** of them, 7 s after on **52%**, 15 s after on
+  **40%**.
 - **Late take-profits give the gain back.** In the worst tenth, a take-profit closed 3 s after the touch gives back
-  4.4% of its planned gain, 6.9% at 7 s, 9.5% at 15 s, 17.4% at a minute and 24.1% at five.
+  at least 4.4% of its planned gain, 6.9% at 7 s, 9.5% at 15 s, 17.4% at a minute and 24.1% at five.
 
 | Exit after the touch | Target: gain given back, median | worst tenth | Stop: loss beyond the plan, median | worst tenth |
 |:--|--:|--:|--:|--:|
@@ -266,7 +269,8 @@ was 576 verdicts and 574 touches, with the level still trading 3 s after the tou
 
 - **About a second to decide.** Omni runs `react()` about a second after the origin event, with instant finality, so
   a close lands two to three seconds after the crossing swap: inside the window where the level still trades on 70% of
-  touches. Reactive's previous version, at about 7 s a block, would land after 52% of them had already moved on.
+  touches. Reactive's previous version, at about 7 s a block, would land after nearly half of them (48%) had already
+  moved on.
 - **No hook, and no cooperation from the pool.** A Uniswap v4 hook could close a position inside the very swap that
   crosses its level, a block sooner, but only in a pool created with that hook, paid for by every trader's swap and
   running inside it. `PoolReactive` follows pools that never opted in (the vault refuses pools with a hook): the
@@ -274,8 +278,9 @@ was 576 verdicts and 574 touches, with the level still trading 3 s after the tou
 - **No keeper.** A keeper bot needs a server that watches every block, a funded key, and trust that it fires and
   fires on time. Here the trigger is the pool's own event, the decision is public code, and the vault accepts a close
   from nothing but the Reactive callback proxy on behalf of this contract.
-- **Across chains, with no bridge.** The same contract opens positions on Unichain for AI verdicts sealed on Base
-  Sepolia: one reactive contract, two origin chains, one destination.
+- **Across chains, with no bridge between them.** The same contract opens positions on Unichain for AI verdicts
+  sealed on Base Sepolia (our Worker publishes the desk's verdicts there): one reactive contract reads both origin
+  chains and calls back the destination, with no message bridge in between.
 
 ## Safety rules, in the contracts
 
@@ -295,13 +300,14 @@ was 576 verdicts and 574 touches, with the level still trading 3 s after the tou
   `react()` checks at most twelve positions. Each callback carries 600,000 gas; a close swap uses about 224,000
   ([order 9's](https://sepolia.uniscan.xyz/tx/0xa973872277a6a0bd9440d81e67922ef6d00df0139585e4bd44c36813213807a3) used 223,630).
 - **Orders are checked against the pool.** The vault refuses levels on the wrong side of the pool's price and markets
-  without a pool; a market must have tUSD on one side and no hook, and is set once per symbol and once per pool.
+  without a pool; a market must have tUSD on one side and no hook, and is set once per symbol (the vault checks) and
+  once per pool (the reactive contract checks).
 - **A failed close can be retried, and an order can always be withdrawn.** Pausing blocks new opens only. A close that
   cannot fill whole emits `CloseFailed`, and anyone can retry it (`retryClose`); a callback delivered twice closes once
   (`CloseIgnored`). The vault reports business problems as events instead of reverting, so the reactive contract
   learns how every callback ended; a failed close stays Closing on Lasna until a retry closes it. What the contracts cannot repair is a message that never arrives: on 2026-11-23 the
   close callback for order 57 and the open callback for verdict 876 never reached the vault, and orders 11 and 12 were
-  never registered on Lasna. Cancelling an order clears it on both sides, so on 2026-11-24 we cancelled 11, 12 and 57,
+  never registered on Lasna. Canceling an order clears it on both sides, so on 2026-11-24 we cancelled 11, 12 and 57,
   and `tools/tryout_keeper.py` now cancels and re-arms any of its orders still open after four hours. Verdict 876 still
   holds one of SOL's eight verdict slots on Lasna.
 - **An order is its owner's.** Only the owner can cancel it, a deposit goes back on cancel, and a close pays the
@@ -334,17 +340,20 @@ cast call 0x8888888888888888888888888888888888888888 "debts(address)(uint256)" \
 
 ## Tested like it matters
 
-- **96 Foundry tests.** 56 run locally on [`test/LoopSim.sol`](test/LoopSim.sol), which runs an Omni loop inside
-  Foundry: it records subscriptions, delivers subscribed events to `react()` and callbacks through the proxy with the
-  first argument set to the reactive contract, the way the network does (the official test library is not migrated to
-  Omni yet; any Omni project can copy it). 40 run against the real Uniswap v4 PoolManager on a fork of Unichain
-  Sepolia: 26 for the pool-driven loop (closes on pool swaps, opens priced on the pool's last swap, the open's own
-  swap not closing it, unknown pools and forged logs refused, tryouts, orders, cancels, caps, duplicate verdicts,
-  every `Decided` code) and 14 for the vault's swaps. CI runs both on every push.
+- **96 Foundry tests.** [`test/LoopSim.sol`](test/LoopSim.sol) runs an Omni loop inside Foundry: it records
+  subscriptions, delivers subscribed events to `react()` and callbacks through the proxy with the first argument set
+  to the reactive contract, the way the network does (the official test library is not migrated to Omni yet; any
+  Omni project can copy it). 40 tests run against the real Uniswap v4 PoolManager on a fork of Unichain Sepolia: 26
+  drive the pool-driven loop through LoopSim (closes on pool swaps, opens priced on the pool's last swap, the open's
+  own swap not closing it, unknown pools and forged logs refused, tryouts, orders, cancels, caps, duplicate verdicts,
+  the decisions of a close and of a full market) and 14 the vault's swaps. 56 run locally, with no fork: 38 drive the
+  paper loop through LoopSim, 10 the latency probe ([`src/probe/`](src/probe)) and 8 the price math (`DexMath`). CI
+  runs both on every push.
 - **Mutation testing.** [`tools/mutate.py`](tools/mutate.py) breaks one thing at a time (a comparison flipped, a sign
   swapped, a condition negated, a guard disabled) and checks that a test fails. The paper contracts: 135 of 135
-  killed ([`docs/mutation.txt`](docs/mutation.txt)). The swap contracts: 89 of 96, the other 7 equivalent (a zero
-  amount that is a no-op, an amount that cannot be zero). The pool loop (`PoolReactive` and `DexVault`, fork tests
+  killed ([`docs/mutation.txt`](docs/mutation.txt)). The swap contracts as first deployed (v3-DEX, 2026-11-17): 89 of
+  96 ([`docs/mutation-dex.txt`](docs/mutation-dex.txt)), the other 7 equivalent (a zero amount that is a no-op, an
+  amount that cannot be zero, a zero fill that only a failed swap reports). The pool loop (`PoolReactive` and `DexVault`, fork tests
   on): 163 of 167 killed ([`docs/mutation-pool.txt`](docs/mutation-pool.txt)), the other 4 equivalent (a sequence
   number no position has, a zero fill that only a failed swap reports, an amount that cannot be zero). Its first
   run killed 143; each survivor then got a test (11 new) or was shown equivalent.
@@ -365,8 +374,8 @@ Every address, with the pools' keys, is in [`deployments/v4pool.json`](deploymen
 
 ## History: two earlier designs
 
-The pool-driven loop is the third deployment. The earlier two are still on-chain with their own records, and every
-loop belongs to exactly one design:
+The pool-driven loop is the third design. The earlier two, paper positions (deployed as v1, v2 and v3; v2 has the
+loops) and v3-DEX, are still on-chain with their own records, and every loop belongs to exactly one design:
 
 | Deployment | What drives the close | Loops | Where |
 |:--|:--|:--|:--|
@@ -399,9 +408,11 @@ python3 tools/audit_ranges.py                           # the paper deployment's
 `api.binance.com` refuses US addresses; the Python tools then read the same candles from Binance's public market-data
 mirror (`data-api.binance.vision`).
 
-Deploy your own: `script/deploy-v3dex.sh poolloop` deploys `PoolReactive` on Lasna and `DexVault` on Unichain Sepolia
-on top of the pools, adds the markets and wires the two. The key is read from a file outside the repository and never
-printed.
+Deploy your own: `script/deploy-v3dex.sh pools` creates the test tokens, the mirror and one v4 pool per symbol at
+Binance's price, and writes them to `deployments/v3dex.json`; then `script/deploy-v3dex.sh poolloop` deploys
+`PoolReactive` on Lasna and `DexVault` on Unichain Sepolia on top of those pools, adds the markets and wires the two.
+It needs Foundry and a testnet key file (`KEY_FILE`, JSON `{"data": {"private_key": "0x..."}}`, never printed) with
+test gas on Lasna and Unichain Sepolia.
 
 ## Repository map
 
@@ -412,7 +423,9 @@ printed.
 | `src/dex/` | the v4 interfaces, `DexMath` (prices from `sqrtPriceX96`), `PoolMirror` (aligning swaps), `TestToken` |
 | `src/Verdicts.sol` | the shared rules: levels, the stop-first check, results |
 | `src/TallyReactive.sol`, `src/PaperVault.sol`, `src/PriceFeed.sol`, `src/VerdictBoard.sol` | the paper deployment (v2), and the board the AI verdicts still enter through |
+| `src/probe/` | the latency probe: a minimal origin, reactive and receiver for timing one Omni hop |
 | `test/` | Foundry tests, the fork tests and the loop simulator |
+| `script/` | deployment: `deploy-v3dex.sh` (pools, then the pool loop) and the earlier deployments' scripts |
 | `tools/` | `pool_loops.py` (every loop, timed), `seconds.py` (what the seconds are worth), `align_pools.py` and `tryout_keeper.py` (the scripts behind the crossings and the orders), `mutate.py`, and the paper deployment's `trace.py` and `audit_ranges.py` |
 | `services/bridge-worker/` | the Cloudflare Worker that publishes the AI desk's verdicts (and v2's price ranges) |
 | `deployments/`, `bench/`, `docs/` | addresses of every deployment, measured loops, the paper deployment's README and figures |

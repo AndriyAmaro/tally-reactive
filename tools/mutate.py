@@ -12,11 +12,12 @@ of the repository, since it rewrites source files while it runs (each file is re
 """
 import argparse
 import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
 
-FORGE = str(Path.home() / ".foundry/bin/forge")
+FORGE = shutil.which("forge") or str(Path.home() / ".foundry/bin/forge")
 # (name, pattern, replacement): applied one occurrence at a time
 OPERATORS = [
     ("< to <=", r"(?<![<=!])<(?![<=])", "<="),

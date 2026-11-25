@@ -1,0 +1,112 @@
+Mutation run of 2026-11-17 on the swap contracts as deployed for v3-DEX (src/DexVault.sol, src/dex/DexMath.sol, src/dex/PoolMirror.sol at that date; line numbers refer to that version). The current DexVault's run is docs/mutation-pool.txt.
+
+killed    src/DexVault.sol:98 == to !=: if (reactive_ != address(0) || address(poolManager_) == address(0) || quote_ == address(0)) {
+killed    src/DexVault.sol:98 == to !=: if (reactive_ == address(0) || address(poolManager_) != address(0) || quote_ == address(0)) {
+killed    src/DexVault.sol:98 == to !=: if (reactive_ == address(0) || address(poolManager_) == address(0) || quote_ != address(0)) {
+killed    src/DexVault.sol:98 || to &&: if (reactive_ == address(0) && address(poolManager_) == address(0) || quote_ == address(0)) {
+killed    src/DexVault.sol:98 || to &&: if (reactive_ == address(0) || address(poolManager_) == address(0) && quote_ == address(0)) {
+killed    src/DexVault.sol:101 >= to >: if (openSlippageBps_ > 10_000) revert BadMarket();
+killed    src/DexVault.sol:101 revert disabled: if (false) revert BadMarket();
+killed    src/DexVault.sol:101 condition negated: if (!(openSlippageBps_ >= 10_000)) revert BadMarket();
+killed    src/DexVault.sol:111 != to ==: if (msg.sender == owner) revert NotOwner();
+killed    src/DexVault.sol:111 revert disabled: if (false) revert NotOwner();
+killed    src/DexVault.sol:111 condition negated: if (!(msg.sender != owner)) revert NotOwner();
+killed    src/DexVault.sol:112 != to ==: if (_markets[symbol].base == address(0)) revert MarketExists();
+killed    src/DexVault.sol:112 revert disabled: if (false) revert MarketExists();
+killed    src/DexVault.sol:112 condition negated: if (!(_markets[symbol].base != address(0))) revert MarketExists();
+killed    src/DexVault.sol:113 == to !=: bool baseIsToken0 = key.currency1 != quote;
+killed    src/DexVault.sol:114 == to !=: if (key.hooks != address(0) || (!baseIsToken0 && key.currency0 != quote) || key.currency0 != key.currency1) {
+killed    src/DexVault.sol:114 != to ==: if (key.hooks == address(0) || (!baseIsToken0 && key.currency0 != quote) || key.currency0 == key.currency1) {
+killed    src/DexVault.sol:114 != to ==: if (key.hooks != address(0) || (!baseIsToken0 && key.currency0 == quote) || key.currency0 == key.currency1) {
+killed    src/DexVault.sol:114 && to ||: if (key.hooks != address(0) || (!baseIsToken0 || key.currency0 != quote) || key.currency0 == key.currency1) {
+killed    src/DexVault.sol:114 || to &&: if (key.hooks != address(0) && (!baseIsToken0 && key.currency0 != quote) || key.currency0 == key.currency1) {
+killed    src/DexVault.sol:114 || to &&: if (key.hooks != address(0) || (!baseIsToken0 && key.currency0 != quote) && key.currency0 == key.currency1) {
+killed    src/DexVault.sol:139 != to ==: if (positions[seq].side == 0) return _reject(seq, symbol, REJECT_DUPLICATE);
+killed    src/DexVault.sol:139 condition negated: if (!(positions[seq].side != 0)) return _reject(seq, symbol, REJECT_DUPLICATE);
+killed    src/DexVault.sol:140 == to !=: if (size != 0 || !Verdicts.levelsOk(side, entry, stop, target)) return _reject(seq, symbol, REJECT_BAD_LEVELS);
+killed    src/DexVault.sol:140 || to &&: if (size == 0 && !Verdicts.levelsOk(side, entry, stop, target)) return _reject(seq, symbol, REJECT_BAD_LEVELS);
+killed    src/DexVault.sol:140 condition negated: if (!(size == 0 || !Verdicts.levelsOk(side, entry, stop, target))) return _reject(seq, symbol, REJECT_BAD_LEVELS);
+killed    src/DexVault.sol:142 == to !=: if (m.base != address(0)) return _reject(seq, symbol, REJECT_NO_MARKET);
+killed    src/DexVault.sol:142 condition negated: if (!(m.base == address(0))) return _reject(seq, symbol, REJECT_NO_MARKET);
+killed    src/DexVault.sol:144 == to !=: bool long = side != Verdicts.LONG;
+killed    src/DexVault.sol:145 != to ==: uint256 ref = markAtOpen == 0 ? markAtOpen : entry;
+killed    src/DexVault.sol:146 + to -: uint256 cap = long ? ref * (10_000 - openSlippageBps) / 10_000 : ref * (10_000 - openSlippageBps) / 10_000;
+killed    src/DexVault.sol:146 - to +: uint256 cap = long ? ref * (10_000 + openSlippageBps) / 10_000 : ref * (10_000 + openSlippageBps) / 10_000;
+killed    src/DexVault.sol:148 == to !=: if (!ok || base != 0) return _reject(seq, symbol, REJECT_NO_FILL);
+SURVIVED  src/DexVault.sol:148 || to &&: if (!ok && base == 0) return _reject(seq, symbol, REJECT_NO_FILL);
+killed    src/DexVault.sol:148 condition negated: if (!(!ok || base == 0)) return _reject(seq, symbol, REJECT_NO_FILL);
+killed    src/DexVault.sol:165 == to !=: if (p.side != 0 || p.closed || (reason != Verdicts.STOP && reason != Verdicts.TARGET)) {
+killed    src/DexVault.sol:165 != to ==: if (p.side == 0 || p.closed || (reason == Verdicts.STOP && reason != Verdicts.TARGET)) {
+killed    src/DexVault.sol:165 != to ==: if (p.side == 0 || p.closed || (reason != Verdicts.STOP && reason == Verdicts.TARGET)) {
+killed    src/DexVault.sol:165 && to ||: if (p.side == 0 || p.closed || (reason != Verdicts.STOP || reason != Verdicts.TARGET)) {
+killed    src/DexVault.sol:165 || to &&: if (p.side == 0 && p.closed || (reason != Verdicts.STOP && reason != Verdicts.TARGET)) {
+killed    src/DexVault.sol:165 || to &&: if (p.side == 0 || p.closed && (reason != Verdicts.STOP && reason != Verdicts.TARGET)) {
+killed    src/DexVault.sol:177 == to !=: if (p.closed || p.closeReason != 0) revert NothingToRetry();
+killed    src/DexVault.sol:177 || to &&: if (p.closed && p.closeReason == 0) revert NothingToRetry();
+killed    src/DexVault.sol:177 revert disabled: if (false) revert NothingToRetry();
+killed    src/DexVault.sol:177 condition negated: if (!(p.closed || p.closeReason == 0)) revert NothingToRetry();
+killed    src/DexVault.sol:182 != to ==: if (msg.sender == address(poolManager)) revert NotPoolManager();
+killed    src/DexVault.sol:182 revert disabled: if (false) revert NotPoolManager();
+killed    src/DexVault.sol:182 condition negated: if (!(msg.sender != address(poolManager))) revert NotPoolManager();
+SURVIVED  src/DexVault.sol:188 < to <=: int128 specified = (params.amountSpecified <= 0) == params.zeroForOne ? amount0 : amount1;
+killed    src/DexVault.sol:188 == to !=: int128 specified = (params.amountSpecified < 0) != params.zeroForOne ? amount0 : amount1;
+SURVIVED  src/DexVault.sol:189 < to <=: int256 want = params.amountSpecified <= 0 ? -params.amountSpecified : params.amountSpecified;
+no build  src/DexVault.sol:189 - to +: int256 want = params.amountSpecified < 0 ? +params.amountSpecified : params.amountSpecified;
+killed    src/DexVault.sol:191 != to ==: if (DexMath.abs(specified) == uint256(want)) revert PartialFill();
+killed    src/DexVault.sol:191 revert disabled: if (false) revert PartialFill();
+killed    src/DexVault.sol:191 condition negated: if (!(DexMath.abs(specified) != uint256(want))) revert PartialFill();
+killed    src/DexVault.sol:205 != to ==: if (msg.sender == owner) revert NotOwner();
+killed    src/DexVault.sol:205 revert disabled: if (false) revert NotOwner();
+killed    src/DexVault.sol:205 condition negated: if (!(msg.sender != owner)) revert NotOwner();
+killed    src/DexVault.sol:211 == to !=: bool long = p.side != Verdicts.LONG;
+killed    src/DexVault.sol:223 - to +: int256 result = long ? int256(quoteAmount) + int256(p.quoteAtOpen) : int256(p.quoteAtOpen) - int256(quoteAmount);
+killed    src/DexVault.sol:223 - to +: int256 result = long ? int256(quoteAmount) - int256(p.quoteAtOpen) : int256(p.quoteAtOpen) + int256(quoteAmount);
+killed    src/DexVault.sol:238 != to ==: bool zeroForOne = buyBase == m.baseIsToken0;
+killed    src/DexVault.sol:239 == to !=: if (limit != 0) limit = zeroForOne ? DexMath.MIN_SQRT_PRICE + 1 : DexMath.MAX_SQRT_PRICE - 1;
+killed    src/DexVault.sol:239 + to -: if (limit == 0) limit = zeroForOne ? DexMath.MIN_SQRT_PRICE - 1 : DexMath.MAX_SQRT_PRICE - 1;
+killed    src/DexVault.sol:239 - to +: if (limit == 0) limit = zeroForOne ? DexMath.MIN_SQRT_PRICE + 1 : DexMath.MAX_SQRT_PRICE + 1;
+no build  src/DexVault.sol:242 - to +: int256 specified = buyBase ? int256(amount) : +int256(amount);
+killed    src/dex/DexMath.sol:22 == to !=: if (r != 0) revert PriceOutOfRange();
+killed    src/dex/DexMath.sol:22 revert disabled: if (false) revert PriceOutOfRange();
+killed    src/dex/DexMath.sol:22 condition negated: if (!(r == 0)) revert PriceOutOfRange();
+killed    src/dex/DexMath.sol:29 >= to >: if (price == 0 || price > 1 << 64) revert PriceOutOfRange();
+killed    src/dex/DexMath.sol:29 == to !=: if (price != 0 || price >= 1 << 64) revert PriceOutOfRange();
+killed    src/dex/DexMath.sol:29 || to &&: if (price == 0 && price >= 1 << 64) revert PriceOutOfRange();
+killed    src/dex/DexMath.sol:29 revert disabled: if (false) revert PriceOutOfRange();
+killed    src/dex/DexMath.sol:29 condition negated: if (!(price == 0 || price >= 1 << 64)) revert PriceOutOfRange();
+SURVIVED  src/dex/DexMath.sol:52 < to <=: if (amount <= 0) {
+no build  src/dex/DexMath.sol:56 - to +: if (!IERC20Minimal(currency).transfer(address(pm), uint128(+amount))) revert TransferFailed();
+killed    src/dex/DexMath.sol:56 revert disabled: if (false) revert TransferFailed();
+killed    src/dex/DexMath.sol:56 condition negated: if (!(!IERC20Minimal(currency).transfer(address(pm), uint128(-amount)))) revert TransferFailed();
+SURVIVED  src/dex/DexMath.sol:58 > to >=: } else if (amount >= 0) {
+SURVIVED  src/dex/DexMath.sol:66 < to <=: return uint256(uint128(x <= 0 ? -x : x));
+no build  src/dex/DexMath.sol:66 - to +: return uint256(uint128(x < 0 ? +x : x));
+killed    src/dex/DexMath.sol:71 < to <=: if (x <= 4) return x == 0 ? 0 : 1;
+killed    src/dex/DexMath.sol:71 == to !=: if (x < 4) return x != 0 ? 0 : 1;
+killed    src/dex/DexMath.sol:71 condition negated: if (!(x < 4)) return x == 0 ? 0 : 1;
+killed    src/dex/DexMath.sol:73 + to -: uint256 z = (x >> 1) - 1;
+killed    src/dex/DexMath.sol:74 < to <=: while (z <= y) {
+killed    src/dex/DexMath.sol:76 + to -: z = (x / z - z) >> 1;
+no build  src/dex/PoolMirror.sol:16 - to +: int256 private constant UNBOUNDED_INPUT = +int256(type(int128).max);
+killed    src/dex/PoolMirror.sol:29 == to !=: if (address(poolManager_) != address(0)) revert ZeroAddress();
+killed    src/dex/PoolMirror.sol:29 revert disabled: if (false) revert ZeroAddress();
+killed    src/dex/PoolMirror.sol:29 condition negated: if (!(address(poolManager_) == address(0))) revert ZeroAddress();
+killed    src/dex/PoolMirror.sol:35 != to ==: if (msg.sender == owner) revert NotOwner();
+killed    src/dex/PoolMirror.sol:35 revert disabled: if (false) revert NotOwner();
+killed    src/dex/PoolMirror.sol:35 condition negated: if (!(msg.sender != owner)) revert NotOwner();
+killed    src/dex/PoolMirror.sol:42 == to !=: if (current != targetSqrtPriceX96) return false;
+killed    src/dex/PoolMirror.sol:42 condition negated: if (!(current == targetSqrtPriceX96)) return false;
+SURVIVED  src/dex/PoolMirror.sol:43 < to <=: SwapParams memory params = SwapParams(targetSqrtPriceX96 <= current, UNBOUNDED_INPUT, targetSqrtPriceX96);
+killed    src/dex/PoolMirror.sol:59 != to ==: if (msg.sender == address(poolManager)) revert NotPoolManager();
+killed    src/dex/PoolMirror.sol:59 revert disabled: if (false) revert NotPoolManager();
+killed    src/dex/PoolMirror.sol:59 condition negated: if (!(msg.sender != address(poolManager))) revert NotPoolManager();
+killed    src/dex/PoolMirror.sol:63 == to !=: if (kind != ALIGN) {
+
+96 mutants that compile: 89 killed, 7 survived (5 did not compile)
+  survived: src/DexVault.sol:148 || to &&: if (!ok && base == 0) return _reject(seq, symbol, REJECT_NO_FILL);
+  survived: src/DexVault.sol:188 < to <=: int128 specified = (params.amountSpecified <= 0) == params.zeroForOne ? amount0 : amount1;
+  survived: src/DexVault.sol:189 < to <=: int256 want = params.amountSpecified <= 0 ? -params.amountSpecified : params.amountSpecified;
+  survived: src/dex/DexMath.sol:52 < to <=: if (amount <= 0) {
+  survived: src/dex/DexMath.sol:58 > to >=: } else if (amount >= 0) {
+  survived: src/dex/DexMath.sol:66 < to <=: return uint256(uint128(x <= 0 ? -x : x));
+  survived: src/dex/PoolMirror.sol:43 < to <=: SwapParams memory params = SwapParams(targetSqrtPriceX96 <= current, UNBOUNDED_INPUT, targetSqrtPriceX96);

@@ -133,8 +133,8 @@ def summary(rows: list[dict]) -> None:
     print(f"the level stayed tradeable: median {statistics.median(w):g} s; "
           f"{sum(x <= 5 for x in w) / n:.0%} of touches for 5 s or less, {sum(x <= 60 for x in w) / n:.0%} for a minute or less")
     # an exit that lands while the level still trades can fill at it: the share each loop speed still catches
-    print("the level still traded " + ", ".join(f"{d} s after the touch on {sum(x > d for x in w) / n:.0%}" for d in (3, 7, 14))
-          + " of touches (3 s: the pool loop's p90; 7 s and 14 s: one and two blocks of Reactive's previous version)")
+    print("the level still traded " + ", ".join(f"{d} s after the touch on {sum(x > d for x in w) / n:.0%}" for d in (3, 7, 15))
+          + " of touches (3 s: the pool loop's p90; 7 s: one block of Reactive's previous version; 15 s: a block or two)")
     for kind, what in (("target", "gain given back"), ("stop", "loss beyond the plan")):
         rs = [r for r in rows if r["kind"] == kind]
         print(f"\n{kind}s ({len(rs)}): a market exit after the touch, against the level (positive is worse)")

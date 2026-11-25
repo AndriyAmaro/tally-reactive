@@ -11,6 +11,7 @@ the level and against the crossing swap's price in basis points. Nothing is read
 """
 import argparse
 import json
+import shutil
 import statistics
 import subprocess
 import time
@@ -18,7 +19,7 @@ from datetime import datetime
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-CAST = str(Path.home() / ".foundry/bin/cast")
+CAST = shutil.which("cast") or str(Path.home() / ".foundry/bin/cast")
 RPC = "https://sepolia.unichain.org"  # caps eth_getLogs at 1,000 blocks, but keeps the history publicnode prunes
 LASNA = "https://lasna-rpc.rnk.dev/"  # caps eth_getLogs at 1,000 blocks
 DEP = json.loads((ROOT / "deployments/v4pool.json").read_text())
@@ -75,7 +76,7 @@ def timestamp(block: int) -> int:
 
 
 def edge_bps(side: int, reason: int, fill: int, level: int) -> float:
-    """Distance from the level in the holder's favour: positive is better than the level, negative worse."""
+    """Distance from the level in the holder's favor: positive is better than the level, negative worse."""
     sells = (side == LONG)  # a long exits by selling, a short by buying back, at either level
     return (fill - level if sells else level - fill) * 10_000 / level
 
@@ -88,8 +89,14 @@ def decisions(span_s: int) -> dict[int, str]:
     decided = topic("Decided(uint256,bytes32,uint8,uint256)")
 
     def chunk(lo: int) -> list[dict]:
-        return json.loads(cast("logs", "--rpc-url", LASNA, "--address", DEP["reactive"], "--from-block", str(lo),
-                               "--to-block", str(min(lo + 999, head)), "--json", decided))
+        for attempt in range(6):  # back off and ask again, as logs() does
+            try:
+                return json.loads(cast("logs", "--rpc-url", LASNA, "--address", DEP["reactive"], "--from-block", str(lo),
+                                       "--to-block", str(min(lo + 999, head)), "--json", decided))
+            except subprocess.CalledProcessError:
+                if attempt == 5:
+                    raise
+                time.sleep(2 ** attempt)
 
     with ThreadPoolExecutor(8) as ex:
         found = [lg for part in ex.map(chunk, range(first, head + 1, 1000)) for lg in part]

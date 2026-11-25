@@ -344,8 +344,10 @@ cast call 0x8888888888888888888888888888888888888888 "debts(address)(uint256)" \
 - **Mutation testing.** [`tools/mutate.py`](tools/mutate.py) breaks one thing at a time (a comparison flipped, a sign
   swapped, a condition negated, a guard disabled) and checks that a test fails. The paper contracts: 135 of 135
   killed ([`docs/mutation.txt`](docs/mutation.txt)). The swap contracts: 89 of 96, the other 7 equivalent (a zero
-  amount that is a no-op, an amount that cannot be zero). The pool loop's first run killed 143 of 167; each survivor
-  then got a test (11 new) or was shown equivalent, and the confirming rerun is pending.
+  amount that is a no-op, an amount that cannot be zero). The pool loop (`PoolReactive` and `DexVault`, fork tests
+  on): 163 of 167 killed ([`docs/mutation-pool.txt`](docs/mutation-pool.txt)), the other 4 equivalent (a sequence
+  number no position has, a failed swap that already reports a zero fill, an amount that cannot be zero). Its first
+  run killed 143; each survivor then got a test (11 new) or was shown equivalent.
 
 ## Live on testnet
 
@@ -389,7 +391,7 @@ forge test                                              # 56 local tests; the fo
 DEX_FORK=1 forge test --match-path 'test/*.fork.t.sol'  # 40 tests against the real Uniswap v4 PoolManager
 python3 tools/pool_loops.py                             # every pool-driven loop, timed, with its three hashes
 python3 tools/seconds.py                                # every stop and target the desk set, against Binance's 1 s candles
-python3 tools/mutate.py src/PoolReactive.sol src/DexVault.sol   # mutation testing (on a copy: it rewrites files)
+DEX_FORK=1 python3 tools/mutate.py src/PoolReactive.sol src/DexVault.sol   # mutation testing (on a copy: it rewrites files)
 python3 tools/trace.py 842                              # a paper-deployment loop through both chains
 python3 tools/audit_ranges.py                           # the paper deployment's price ranges against Binance
 ```

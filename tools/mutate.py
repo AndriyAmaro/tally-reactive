@@ -8,6 +8,7 @@ of the repository, since it rewrites source files while it runs (each file is re
 
   python3 tools/mutate.py src/TallyReactive.sol src/PaperVault.sol     # prints each mutant and a summary
   python3 tools/mutate.py --list src/PriceFeed.sol                     # only list the mutants
+  DEX_FORK=1 python3 tools/mutate.py src/PoolReactive.sol src/DexVault.sol   # the pool loop: its tests run on a fork
 """
 import argparse
 import re

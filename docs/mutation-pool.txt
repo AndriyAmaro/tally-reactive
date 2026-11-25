@@ -1,0 +1,175 @@
+killed    src/PoolReactive.sol:96 == to !=: if (board_ != address(0) || poolManager_ == address(0) || quote_ == address(0)) revert ZeroAddress();
+killed    src/PoolReactive.sol:96 == to !=: if (board_ == address(0) || poolManager_ != address(0) || quote_ == address(0)) revert ZeroAddress();
+killed    src/PoolReactive.sol:96 == to !=: if (board_ == address(0) || poolManager_ == address(0) || quote_ != address(0)) revert ZeroAddress();
+killed    src/PoolReactive.sol:96 || to &&: if (board_ == address(0) && poolManager_ == address(0) || quote_ == address(0)) revert ZeroAddress();
+killed    src/PoolReactive.sol:96 || to &&: if (board_ == address(0) || poolManager_ == address(0) && quote_ == address(0)) revert ZeroAddress();
+killed    src/PoolReactive.sol:96 revert disabled: if (false) revert ZeroAddress();
+killed    src/PoolReactive.sol:96 condition negated: if (!(board_ == address(0) || poolManager_ == address(0) || quote_ == address(0))) revert ZeroAddress();
+killed    src/PoolReactive.sol:107 != to ==: if (msg.sender == owner) revert NotOwner();
+killed    src/PoolReactive.sol:107 revert disabled: if (false) revert NotOwner();
+killed    src/PoolReactive.sol:107 condition negated: if (!(msg.sender != owner)) revert NotOwner();
+killed    src/PoolReactive.sol:114 == to !=: bool baseIsToken0 = key.currency1 != quote;
+killed    src/PoolReactive.sol:115 == to !=: if (key.hooks != address(0) || (!baseIsToken0 && key.currency0 != quote) || key.currency0 != key.currency1) {
+killed    src/PoolReactive.sol:115 != to ==: if (key.hooks == address(0) || (!baseIsToken0 && key.currency0 != quote) || key.currency0 == key.currency1) {
+killed    src/PoolReactive.sol:115 != to ==: if (key.hooks != address(0) || (!baseIsToken0 && key.currency0 == quote) || key.currency0 == key.currency1) {
+killed    src/PoolReactive.sol:115 && to ||: if (key.hooks != address(0) || (!baseIsToken0 || key.currency0 != quote) || key.currency0 == key.currency1) {
+killed    src/PoolReactive.sol:115 || to &&: if (key.hooks != address(0) && (!baseIsToken0 && key.currency0 != quote) || key.currency0 == key.currency1) {
+killed    src/PoolReactive.sol:115 || to &&: if (key.hooks != address(0) || (!baseIsToken0 && key.currency0 != quote) && key.currency0 == key.currency1) {
+killed    src/PoolReactive.sol:119 != to ==: if (poolOf[symbol] == bytes32(0) || marketOf[poolId].symbol != bytes32(0)) revert MarketExists();
+killed    src/PoolReactive.sol:119 != to ==: if (poolOf[symbol] != bytes32(0) || marketOf[poolId].symbol == bytes32(0)) revert MarketExists();
+killed    src/PoolReactive.sol:119 || to &&: if (poolOf[symbol] != bytes32(0) && marketOf[poolId].symbol != bytes32(0)) revert MarketExists();
+killed    src/PoolReactive.sol:119 revert disabled: if (false) revert MarketExists();
+killed    src/PoolReactive.sol:119 condition negated: if (!(poolOf[symbol] != bytes32(0) || marketOf[poolId].symbol != bytes32(0))) revert MarketExists();
+killed    src/PoolReactive.sol:128 == to !=: if (vault != address(0) || vault_ != address(0)) revert VaultAlreadySet();
+killed    src/PoolReactive.sol:128 != to ==: if (vault == address(0) || vault_ == address(0)) revert VaultAlreadySet();
+killed    src/PoolReactive.sol:128 || to &&: if (vault != address(0) && vault_ == address(0)) revert VaultAlreadySet();
+killed    src/PoolReactive.sol:128 revert disabled: if (false) revert VaultAlreadySet();
+killed    src/PoolReactive.sol:128 condition negated: if (!(vault != address(0) || vault_ == address(0))) revert VaultAlreadySet();
+killed    src/PoolReactive.sol:132 < to <=: for (uint256 i; i <= topics.length; ++i) {
+killed    src/PoolReactive.sol:147 == to !=: bool dest = log_.chainId != destChainId;
+killed    src/PoolReactive.sol:148 == to !=: if (log_.chainId != originChainId && log_.contractAddress == board && log_.topic0 == VERDICT_TOPIC) {
+killed    src/PoolReactive.sol:148 == to !=: if (log_.chainId == originChainId && log_.contractAddress != board && log_.topic0 == VERDICT_TOPIC) {
+killed    src/PoolReactive.sol:148 == to !=: if (log_.chainId == originChainId && log_.contractAddress == board && log_.topic0 != VERDICT_TOPIC) {
+killed    src/PoolReactive.sol:148 && to ||: if (log_.chainId == originChainId || log_.contractAddress == board && log_.topic0 == VERDICT_TOPIC) {
+killed    src/PoolReactive.sol:148 && to ||: if (log_.chainId == originChainId && log_.contractAddress == board || log_.topic0 == VERDICT_TOPIC) {
+killed    src/PoolReactive.sol:150 == to !=: } else if (dest && log_.contractAddress != poolManager && log_.topic0 == SWAP_TOPIC) {
+killed    src/PoolReactive.sol:150 == to !=: } else if (dest && log_.contractAddress == poolManager && log_.topic0 != SWAP_TOPIC) {
+killed    src/PoolReactive.sol:150 && to ||: } else if (dest || log_.contractAddress == poolManager && log_.topic0 == SWAP_TOPIC) {
+killed    src/PoolReactive.sol:150 && to ||: } else if (dest && log_.contractAddress == poolManager || log_.topic0 == SWAP_TOPIC) {
+killed    src/PoolReactive.sol:152 == to !=: } else if (dest && log_.contractAddress != vault && vault != address(0)) {
+killed    src/PoolReactive.sol:152 != to ==: } else if (dest && log_.contractAddress == vault && vault == address(0)) {
+killed    src/PoolReactive.sol:152 && to ||: } else if (dest || log_.contractAddress == vault && vault != address(0)) {
+killed    src/PoolReactive.sol:152 && to ||: } else if (dest && log_.contractAddress == vault || vault != address(0)) {
+killed    src/PoolReactive.sol:166 == to !=: : vault != address(0) ? SKIP_NO_VAULT
+killed    src/PoolReactive.sol:167 >= to >: : positions[seq].state != State.None || seq > ORDER_SEQ_BASE ? SKIP_DUPLICATE
+killed    src/PoolReactive.sol:167 != to ==: : positions[seq].state == State.None || seq >= ORDER_SEQ_BASE ? SKIP_DUPLICATE
+killed    src/PoolReactive.sol:167 || to &&: : positions[seq].state != State.None && seq >= ORDER_SEQ_BASE ? SKIP_DUPLICATE
+killed    src/PoolReactive.sol:168 >= to >: : _verdictsLive(symbol) > MAX_OPEN_PER_SYMBOL ? SKIP_FULL
+killed    src/PoolReactive.sol:170 != to ==: if (skip == 0) {
+killed    src/PoolReactive.sol:188 == to !=: if (m.symbol != bytes32(0)) revert UnexpectedLog();
+killed    src/PoolReactive.sol:188 revert disabled: if (false) revert UnexpectedLog();
+killed    src/PoolReactive.sol:188 condition negated: if (!(m.symbol == bytes32(0))) revert UnexpectedLog();
+killed    src/PoolReactive.sol:193 < to <=: for (uint256 i; i <= seqs.length; ++i) {
+killed    src/PoolReactive.sol:196 != to ==: if (p.state == State.Open) continue;
+killed    src/PoolReactive.sol:196 condition negated: if (!(p.state != State.Open)) continue;
+killed    src/PoolReactive.sol:198 == to !=: if (reason != Verdicts.NO_HIT) continue;
+killed    src/PoolReactive.sol:198 condition negated: if (!(reason == Verdicts.NO_HIT)) continue;
+killed    src/PoolReactive.sol:203 == to !=: emit Decided(seq, m.symbol, reason != Verdicts.STOP ? CLOSE_AT_STOP : CLOSE_AT_TARGET, log_.blockNumber);
+killed    src/PoolReactive.sol:210 == to !=: if (log_.topic0 != OPENED_TOPIC) {
+killed    src/PoolReactive.sol:212 == to !=: if (p.state != State.Opening) {
+killed    src/PoolReactive.sol:216 == to !=: } else if (log_.topic0 != ORDER_TOPIC) {
+killed    src/PoolReactive.sol:218 == to !=: if (positions[seq].state != State.None) {
+killed    src/PoolReactive.sol:226 == to !=: log_.topic0 != REJECTED_TOPIC || log_.topic0 == CLOSED_TOPIC || log_.topic0 == IGNORED_TOPIC
+killed    src/PoolReactive.sol:226 == to !=: log_.topic0 == REJECTED_TOPIC || log_.topic0 != CLOSED_TOPIC || log_.topic0 == IGNORED_TOPIC
+killed    src/PoolReactive.sol:226 == to !=: log_.topic0 == REJECTED_TOPIC || log_.topic0 == CLOSED_TOPIC || log_.topic0 != IGNORED_TOPIC
+killed    src/PoolReactive.sol:226 || to &&: log_.topic0 == REJECTED_TOPIC && log_.topic0 == CLOSED_TOPIC || log_.topic0 == IGNORED_TOPIC
+killed    src/PoolReactive.sol:226 || to &&: log_.topic0 == REJECTED_TOPIC || log_.topic0 == CLOSED_TOPIC && log_.topic0 == IGNORED_TOPIC
+killed    src/PoolReactive.sol:227 == to !=: || log_.topic0 != CANCELLED_TOPIC
+killed    src/PoolReactive.sol:227 || to &&: && log_.topic0 == CANCELLED_TOPIC
+killed    src/PoolReactive.sol:238 < to <=: for (uint256 i; i <= seqs.length; ++i) {
+SURVIVED  src/PoolReactive.sol:239 < to <=: if (seqs[i] <= ORDER_SEQ_BASE) n++;
+killed    src/PoolReactive.sol:246 < to <=: for (uint256 i; i <= seqs.length; ++i) {
+killed    src/PoolReactive.sol:247 == to !=: if (seqs[i] != seq) {
+killed    src/PoolReactive.sol:248 - to +: seqs[i] = seqs[seqs.length + 1];
+killed    src/DexVault.sol:130 == to !=: if (reactive_ != address(0) || address(poolManager_) == address(0) || quote_ == address(0)) {
+killed    src/DexVault.sol:130 == to !=: if (reactive_ == address(0) || address(poolManager_) != address(0) || quote_ == address(0)) {
+killed    src/DexVault.sol:130 == to !=: if (reactive_ == address(0) || address(poolManager_) == address(0) || quote_ != address(0)) {
+killed    src/DexVault.sol:130 || to &&: if (reactive_ == address(0) && address(poolManager_) == address(0) || quote_ == address(0)) {
+killed    src/DexVault.sol:130 || to &&: if (reactive_ == address(0) || address(poolManager_) == address(0) && quote_ == address(0)) {
+killed    src/DexVault.sol:133 >= to >: if (openSlippageBps_ > 10_000) revert BadMarket();
+killed    src/DexVault.sol:133 revert disabled: if (false) revert BadMarket();
+killed    src/DexVault.sol:133 condition negated: if (!(openSlippageBps_ >= 10_000)) revert BadMarket();
+killed    src/DexVault.sol:143 != to ==: if (msg.sender == owner) revert NotOwner();
+killed    src/DexVault.sol:143 revert disabled: if (false) revert NotOwner();
+killed    src/DexVault.sol:143 condition negated: if (!(msg.sender != owner)) revert NotOwner();
+killed    src/DexVault.sol:144 != to ==: if (_markets[symbol].base == address(0)) revert MarketExists();
+killed    src/DexVault.sol:144 revert disabled: if (false) revert MarketExists();
+killed    src/DexVault.sol:144 condition negated: if (!(_markets[symbol].base != address(0))) revert MarketExists();
+killed    src/DexVault.sol:145 == to !=: bool baseIsToken0 = key.currency1 != quote;
+killed    src/DexVault.sol:146 == to !=: if (key.hooks != address(0) || (!baseIsToken0 && key.currency0 != quote) || key.currency0 != key.currency1) {
+killed    src/DexVault.sol:146 != to ==: if (key.hooks == address(0) || (!baseIsToken0 && key.currency0 != quote) || key.currency0 == key.currency1) {
+killed    src/DexVault.sol:146 != to ==: if (key.hooks != address(0) || (!baseIsToken0 && key.currency0 == quote) || key.currency0 == key.currency1) {
+killed    src/DexVault.sol:146 && to ||: if (key.hooks != address(0) || (!baseIsToken0 || key.currency0 != quote) || key.currency0 == key.currency1) {
+killed    src/DexVault.sol:146 || to &&: if (key.hooks != address(0) && (!baseIsToken0 && key.currency0 != quote) || key.currency0 == key.currency1) {
+killed    src/DexVault.sol:146 || to &&: if (key.hooks != address(0) || (!baseIsToken0 && key.currency0 != quote) && key.currency0 == key.currency1) {
+killed    src/DexVault.sol:171 >= to >: if (positions[seq].side != 0 || seq > ORDER_SEQ_BASE) return _reject(seq, symbol, REJECT_DUPLICATE);
+killed    src/DexVault.sol:171 != to ==: if (positions[seq].side == 0 || seq >= ORDER_SEQ_BASE) return _reject(seq, symbol, REJECT_DUPLICATE);
+killed    src/DexVault.sol:171 || to &&: if (positions[seq].side != 0 && seq >= ORDER_SEQ_BASE) return _reject(seq, symbol, REJECT_DUPLICATE);
+killed    src/DexVault.sol:171 condition negated: if (!(positions[seq].side != 0 || seq >= ORDER_SEQ_BASE)) return _reject(seq, symbol, REJECT_DUPLICATE);
+killed    src/DexVault.sol:172 == to !=: if (size != 0 || !Verdicts.levelsOk(side, entry, stop, target)) return _reject(seq, symbol, REJECT_BAD_LEVELS);
+killed    src/DexVault.sol:172 || to &&: if (size == 0 && !Verdicts.levelsOk(side, entry, stop, target)) return _reject(seq, symbol, REJECT_BAD_LEVELS);
+killed    src/DexVault.sol:172 condition negated: if (!(size == 0 || !Verdicts.levelsOk(side, entry, stop, target))) return _reject(seq, symbol, REJECT_BAD_LEVELS);
+killed    src/DexVault.sol:174 == to !=: if (m.base != address(0)) return _reject(seq, symbol, REJECT_NO_MARKET);
+killed    src/DexVault.sol:174 condition negated: if (!(m.base == address(0))) return _reject(seq, symbol, REJECT_NO_MARKET);
+killed    src/DexVault.sol:176 == to !=: bool long = side != Verdicts.LONG;
+killed    src/DexVault.sol:177 != to ==: uint256 ref = markAtOpen == 0 ? markAtOpen : entry;
+killed    src/DexVault.sol:178 + to -: uint256 cap = long ? ref * (10_000 - openSlippageBps) / 10_000 : ref * (10_000 - openSlippageBps) / 10_000;
+killed    src/DexVault.sol:178 - to +: uint256 cap = long ? ref * (10_000 + openSlippageBps) / 10_000 : ref * (10_000 + openSlippageBps) / 10_000;
+killed    src/DexVault.sol:180 == to !=: if (!ok || base != 0) return _reject(seq, symbol, REJECT_NO_FILL);
+SURVIVED  src/DexVault.sol:180 || to &&: if (!ok && base == 0) return _reject(seq, symbol, REJECT_NO_FILL);
+killed    src/DexVault.sol:180 condition negated: if (!(!ok || base == 0)) return _reject(seq, symbol, REJECT_NO_FILL);
+killed    src/DexVault.sol:197 == to !=: if (p.side != 0 || p.closed || (reason != Verdicts.STOP && reason != Verdicts.TARGET)) {
+killed    src/DexVault.sol:197 != to ==: if (p.side == 0 || p.closed || (reason == Verdicts.STOP && reason != Verdicts.TARGET)) {
+killed    src/DexVault.sol:197 != to ==: if (p.side == 0 || p.closed || (reason != Verdicts.STOP && reason == Verdicts.TARGET)) {
+killed    src/DexVault.sol:197 && to ||: if (p.side == 0 || p.closed || (reason != Verdicts.STOP || reason != Verdicts.TARGET)) {
+killed    src/DexVault.sol:197 || to &&: if (p.side == 0 && p.closed || (reason != Verdicts.STOP && reason != Verdicts.TARGET)) {
+killed    src/DexVault.sol:197 || to &&: if (p.side == 0 || p.closed && (reason != Verdicts.STOP && reason != Verdicts.TARGET)) {
+killed    src/DexVault.sol:210 == to !=: if (m.base != address(0)) revert BadOrder();
+killed    src/DexVault.sol:210 revert disabled: if (false) revert BadOrder();
+killed    src/DexVault.sol:210 condition negated: if (!(m.base == address(0))) revert BadOrder();
+killed    src/DexVault.sol:213 revert disabled: if (false) revert DexMath.TransferFailed();
+killed    src/DexVault.sol:213 condition negated: if (!(!IERC20Minimal(m.base).transferFrom(msg.sender, address(this), amount))) revert DexMath.TransferFailed();
+killed    src/DexVault.sol:222 == to !=: if (m.base != address(0) || !Verdicts.isPosition(side)) revert BadOrder();
+killed    src/DexVault.sol:222 || to &&: if (m.base == address(0) && !Verdicts.isPosition(side)) revert BadOrder();
+killed    src/DexVault.sol:222 revert disabled: if (false) revert BadOrder();
+killed    src/DexVault.sol:222 condition negated: if (!(m.base == address(0) || !Verdicts.isPosition(side))) revert BadOrder();
+killed    src/DexVault.sol:224 - to +: uint256 down = price * (10_000 + TRYOUT_BPS) / 10_000;
+killed    src/DexVault.sol:225 + to -: uint256 up = price * (10_000 - TRYOUT_BPS) / 10_000;
+killed    src/DexVault.sol:226 == to !=: bool long = side != Verdicts.LONG;
+killed    src/DexVault.sol:234 != to ==: if (o.owner == msg.sender || p.closed) revert NotOrderOwner();
+killed    src/DexVault.sol:234 || to &&: if (o.owner != msg.sender && p.closed) revert NotOrderOwner();
+killed    src/DexVault.sol:234 revert disabled: if (false) revert NotOrderOwner();
+killed    src/DexVault.sol:234 condition negated: if (!(o.owner != msg.sender || p.closed)) revert NotOrderOwner();
+killed    src/DexVault.sol:237 && to ||: if (o.funded || !IERC20Minimal(_markets[p.symbol].base).transfer(msg.sender, p.size)) {
+killed    src/DexVault.sol:246 == to !=: if (p.closed || p.closeReason != 0) revert NothingToRetry();
+killed    src/DexVault.sol:246 || to &&: if (p.closed && p.closeReason == 0) revert NothingToRetry();
+killed    src/DexVault.sol:246 revert disabled: if (false) revert NothingToRetry();
+killed    src/DexVault.sol:246 condition negated: if (!(p.closed || p.closeReason == 0)) revert NothingToRetry();
+killed    src/DexVault.sol:251 != to ==: if (msg.sender == address(poolManager)) revert NotPoolManager();
+killed    src/DexVault.sol:251 revert disabled: if (false) revert NotPoolManager();
+killed    src/DexVault.sol:251 condition negated: if (!(msg.sender != address(poolManager))) revert NotPoolManager();
+SURVIVED  src/DexVault.sol:257 < to <=: int128 specified = (params.amountSpecified <= 0) == params.zeroForOne ? amount0 : amount1;
+killed    src/DexVault.sol:257 == to !=: int128 specified = (params.amountSpecified < 0) != params.zeroForOne ? amount0 : amount1;
+SURVIVED  src/DexVault.sol:258 < to <=: int256 want = params.amountSpecified <= 0 ? -params.amountSpecified : params.amountSpecified;
+no build  src/DexVault.sol:258 - to +: int256 want = params.amountSpecified < 0 ? +params.amountSpecified : params.amountSpecified;
+killed    src/DexVault.sol:260 != to ==: if (DexMath.abs(specified) == uint256(want)) revert PartialFill();
+killed    src/DexVault.sol:260 revert disabled: if (false) revert PartialFill();
+killed    src/DexVault.sol:260 condition negated: if (!(DexMath.abs(specified) != uint256(want))) revert PartialFill();
+killed    src/DexVault.sol:274 != to ==: if (msg.sender == owner) revert NotOwner();
+killed    src/DexVault.sol:274 revert disabled: if (false) revert NotOwner();
+killed    src/DexVault.sol:274 condition negated: if (!(msg.sender != owner)) revert NotOwner();
+killed    src/DexVault.sol:280 == to !=: bool long = p.side != Verdicts.LONG;
+killed    src/DexVault.sol:292 == to !=: if (holder != address(0)) {
+killed    src/DexVault.sol:295 - to +: result = long ? int256(quoteAmount) + int256(p.quoteAtOpen) : int256(p.quoteAtOpen) - int256(quoteAmount);
+killed    src/DexVault.sol:295 - to +: result = long ? int256(quoteAmount) - int256(p.quoteAtOpen) : int256(p.quoteAtOpen) + int256(quoteAmount);
+killed    src/DexVault.sol:302 revert disabled: if (false) revert DexMath.TransferFailed();
+killed    src/DexVault.sol:302 condition negated: if (!(!IERC20Minimal(token).transfer(holder, amount))) revert DexMath.TransferFailed();
+killed    src/DexVault.sol:313 == to !=: if (amount != 0 || !Verdicts.levelsOk(side, price, stop, target)) revert BadOrder();
+killed    src/DexVault.sol:313 || to &&: if (amount == 0 && !Verdicts.levelsOk(side, price, stop, target)) revert BadOrder();
+killed    src/DexVault.sol:313 revert disabled: if (false) revert BadOrder();
+killed    src/DexVault.sol:313 condition negated: if (!(amount == 0 || !Verdicts.levelsOk(side, price, stop, target))) revert BadOrder();
+killed    src/DexVault.sol:314 >= to >: if (liveOrders[symbol] > MAX_ORDERS_PER_SYMBOL) revert OrdersFull();
+killed    src/DexVault.sol:314 revert disabled: if (false) revert OrdersFull();
+killed    src/DexVault.sol:314 condition negated: if (!(liveOrders[symbol] >= MAX_ORDERS_PER_SYMBOL)) revert OrdersFull();
+killed    src/DexVault.sol:316 + to -: seq = ORDER_SEQ_BASE - ++orderCount;
+killed    src/DexVault.sol:329 != to ==: bool zeroForOne = buyBase == m.baseIsToken0;
+killed    src/DexVault.sol:330 == to !=: if (limit != 0) limit = zeroForOne ? DexMath.MIN_SQRT_PRICE + 1 : DexMath.MAX_SQRT_PRICE - 1;
+killed    src/DexVault.sol:330 + to -: if (limit == 0) limit = zeroForOne ? DexMath.MIN_SQRT_PRICE - 1 : DexMath.MAX_SQRT_PRICE - 1;
+killed    src/DexVault.sol:330 - to +: if (limit == 0) limit = zeroForOne ? DexMath.MIN_SQRT_PRICE + 1 : DexMath.MAX_SQRT_PRICE + 1;
+no build  src/DexVault.sol:333 - to +: int256 specified = buyBase ? int256(amount) : +int256(amount);
+
+167 mutants that compile: 163 killed, 4 survived (2 did not compile)
+  survived: src/PoolReactive.sol:239 < to <=: if (seqs[i] <= ORDER_SEQ_BASE) n++;
+  survived: src/DexVault.sol:180 || to &&: if (!ok && base == 0) return _reject(seq, symbol, REJECT_NO_FILL);
+  survived: src/DexVault.sol:257 < to <=: int128 specified = (params.amountSpecified <= 0) == params.zeroForOne ? amount0 : amount1;
+  survived: src/DexVault.sol:258 < to <=: int256 want = params.amountSpecified <= 0 ? -params.amountSpecified : params.amountSpecified;

@@ -346,7 +346,7 @@ cast call 0x8888888888888888888888888888888888888888 "debts(address)(uint256)" \
   killed ([`docs/mutation.txt`](docs/mutation.txt)). The swap contracts: 89 of 96, the other 7 equivalent (a zero
   amount that is a no-op, an amount that cannot be zero). The pool loop (`PoolReactive` and `DexVault`, fork tests
   on): 163 of 167 killed ([`docs/mutation-pool.txt`](docs/mutation-pool.txt)), the other 4 equivalent (a sequence
-  number no position has, a failed swap that already reports a zero fill, an amount that cannot be zero). Its first
+  number no position has, a zero fill that only a failed swap reports, an amount that cannot be zero). Its first
   run killed 143; each survivor then got a test (11 new) or was shown equivalent.
 
 ## Live on testnet

@@ -233,8 +233,8 @@ times each loop by block timestamps. Standard library and public endpoints only,
 - **The rest is the crossing swap.** Against the level, fills range from -100.2 to +415.1 bps (median -8.1). The
   difference is the crossing swap itself: an aligning swap moves the pool to Binance's price in one step, so it can
   land past a level, either way. The widest came on 2026-11-20, in a falling market: the first aligning swap after
-  19 hours without one moved the pools 6% to 9% at once, and checks five minutes apart later found up to a percent of
-  drift. A pool with many small swaps crosses its levels in small steps.
+  19 hours without one moved the pools 6% to 8% at once (BTC 5.6%, SOL 6.3%, ETH 8.2%), and afterwards the
+  five-minute checks found drifts of up to a percent. A pool with many small swaps crosses its levels in small steps.
 
 ## What the seconds are worth
 

@@ -1,0 +1,7 @@
+# The live loops page: static files, no secret, no key. Deploy: `npx wrangler deploy` from this folder.
+name = "tally-reactive"
+compatibility_date = "2026-11-11"
+workers_dev = true
+
+[assets]
+directory = "./public"

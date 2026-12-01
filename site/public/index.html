@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tally Reactive: live loops</title>
+<meta name="description" content="Stop-loss and take-profit orders on Uniswap v4, closed by a Reactive contract two seconds after the swap that crosses the level. Every loop with its three hashes, read from the chains.">
+<style>
+:root { color-scheme: light dark; --bg: #fbfbfa; --card: #fff; --ink: #1b1d22; --ink2: #5a5f6b; --line: #e2e4e9; --accent: #2457d6; --ok: #1d7a4a; }
+@media (prefers-color-scheme: dark) { :root { --bg: #14161b; --card: #1c1f26; --ink: #eceef2; --ink2: #a3a9b6; --line: #2d313b; --accent: #7aa2ff; --ok: #52c98a; } }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.55 system-ui, sans-serif; }
+main { max-width: 64rem; margin: 0 auto; padding: 2rem 1rem 4rem; }
+h1 { font-size: 1.9rem; margin: 0 0 .4rem; }
+h2 { font-size: 1.2rem; margin: 2.2rem 0 .6rem; }
+a { color: var(--accent); }
+.lede { color: var(--ink2); max-width: 46rem; margin: 0 0 1rem; }
+.muted { color: var(--ink2); }
+.small { font-size: .875rem; }
+.grid { display: grid; gap: .8rem; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: .6rem; padding: .9rem 1rem; }
+.big { font-size: 1.9rem; font-weight: 650; line-height: 1.1; }
+.card .k { color: var(--ink2); font-size: .85rem; }
+table { width: 100%; border-collapse: collapse; font-size: .85rem; background: var(--card); border: 1px solid var(--line); border-radius: .6rem; overflow: hidden; }
+th, td { padding: .4rem .55rem; text-align: left; border-bottom: 1px solid var(--line); white-space: nowrap; }
+th { color: var(--ink2); font-weight: 600; }
+td.n, th.n { text-align: right; }
+.scroll { overflow-x: auto; }
+code, pre { font: .85rem/1.5 ui-monospace, monospace; }
+pre { background: var(--card); border: 1px solid var(--line); border-radius: .6rem; padding: .8rem 1rem; overflow-x: auto; }
+.bars { display: grid; gap: .35rem; }
+.bar { display: grid; grid-template-columns: 3rem 1fr 6rem; align-items: center; gap: .6rem; }
+.bar i { display: block; height: 1.1rem; background: var(--accent); border-radius: .25rem; min-width: 2px; }
+button, select { font: inherit; padding: .35rem .7rem; border-radius: .4rem; border: 1px solid var(--line); background: var(--card); color: var(--ink); cursor: pointer; }
+button:focus-visible, select:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.ok { color: var(--ok); font-weight: 600; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Tally Reactive</h1>
+  <p class="lede">A stop-loss and a take-profit on Uniswap v4, decided by a Reactive contract. The pool's own <code>Swap</code> event triggers the close: no keeper and no bridge in the path. This page reads the chains from your browser; nothing here comes from a server of ours.</p>
+  <p class="small"><a href="https://github.com/AndriyAmaro/tally-reactive">Code and README</a> · <a href="https://github.com/AndriyAmaro/tally-reactive/blob/main/docs/CLAIMS.md">every claim next to its evidence</a> · track: Every Second Counts (Reactive Omni Buildathon)</p>
+
+  <h2>Every loop since 2026-11-19</h2>
+  <div class="grid" id="stats" aria-live="polite"></div>
+  <p class="small muted">Seconds are the difference of Unichain block timestamps, from the swap that crossed the level to the swap that closed the position, both on the same chain. Unichain makes a block a second, so 2 s is two blocks. A figure in seconds from a chain with 0.2 s blocks, such as Base, counts five times as many blocks for the same time: compare blocks and the chain's own timestamps, not bare seconds.</p>
+  <div class="bars" id="bars" role="img" aria-label="How many loops took one, two and three seconds"></div>
+
+  <h2>Live now</h2>
+  <div class="grid" id="live" aria-live="polite"><div class="card muted">Reading the chains…</div></div>
+
+  <h2>Latest loops, read from the chains just now</h2>
+  <p class="small muted" id="latestNote">Scanning the last hours of Unichain Sepolia…</p>
+  <div class="scroll"><table id="latest"></table></div>
+
+  <h2>All loops</h2>
+  <p><label>Market <select id="market"><option value="">all</option><option>BTCUSDT</option><option>ETHUSDT</option><option>SOLUSDT</option></select></label>
+     <button id="more" type="button">Show every loop</button></p>
+  <div class="scroll"><table id="all"></table></div>
+
+  <h2>Check it yourself</h2>
+  <pre>git clone https://github.com/AndriyAmaro/tally-reactive &amp;&amp; cd tally-reactive
+python3 tools/pool_loops.py --span 43200   # the last 12 hours, public RPCs only, no key
+python3 tools/pool_loops.py                # every loop since 2026-11-19 (about 25 minutes)</pre>
+  <p class="small">Contracts: <a href="https://lasna.reactscan.net/address/0x75db007e69e8525E304AEE259fc00992e4844e62">PoolReactive</a> on Reactive Lasna · <a href="https://sepolia.uniscan.xyz/address/0xA3A18819AAB2015d060BE4E63Cc6FA5fa4872Dc3">DexVault</a> on Unichain Sepolia · Uniswap v4 PoolManager <a href="https://sepolia.uniscan.xyz/address/0x00B036B58a818B1BC34d502D3fE730Db729e62AC">0x00B0…62AC</a> · Reactive callback proxy <a href="https://sepolia.uniscan.xyz/address/0x775c9B990ADe401060B78D0e98684eEf8d2466C1">0x775c…66C1</a>.</p>
+  <h2>What this does not show</h2>
+  <ul class="small">
+    <li>The orders are ours: a script keeps one tryout order armed per market. The vault's <code>tryout</code> is open to any wallet, but an armed order closes only when a swap moves the pool past its level, which on these quiet test pools can take an hour or more.</li>
+    <li>The swaps that cross the levels are ours too: our aligner moves a pool back to Binance's price once it has drifted more than 20 bps. It picks no outcome; whether a swap crosses a level is decided on Lasna, from the swap.</li>
+    <li>Testnets only (Unichain Sepolia pools, Reactive Lasna). Nobody else trades these pools, so a close costs only the 0.05% pool fee; a busy pool would cost more.</li>
+  </ul>
+</main>
+<script src="data.js"></script>
+<script>
+"use strict";
+const U = "https://sepolia.unichain.org", L = "https://lasna-rpc.rnk.dev/";
+const VAULT = "0xA3A18819AAB2015d060BE4E63Cc6FA5fa4872Dc3", PM = "0x00B036B58a818B1BC34d502D3fE730Db729e62AC", REACTIVE = "0x75db007e69e8525E304AEE259fc00992e4844e62";
+const CLOSED = "0xb27f8283462afe02f513c7d75d49a7cc59801032e05f88291a4f771ca015aca9", SWAP = "0x40e9cecb9f5f1f1c5b9c97dec2917b7ee92e57ba5563708daca94dd84ad7112f", DECIDED = "0xda21ccc8e7e40c7a4f83949e5de51a58dd2015ccade2749ba73e762169584bc5";
+const POOL = { BTCUSDT: "0xb71a8bda49c6f2fc9b3cfc629cc7879da8d09217f837a20b64c17cd70c90bac9", ETHUSDT: "0x6e165d7d9e8570774cb34d93941ffdf0bfea2578ab7f2c93b41096a4dfcdbd19", SOLUSDT: "0x9d125cad4cb17bf95d15b078d2c67eededdd75155970cc551d8042a7989e98fd" };
+const E8 = 1e8, WINDOW = 21000; // about six hours of one-second blocks
+const $ = (id) => document.getElementById(id);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const hex = (n) => "0x" + n.toString(16);
+const short = (h) => h.slice(0, 10) + "…";
+const uni = (h) => `<a href="https://sepolia.uniscan.xyz/tx/${h}">${short(h)}</a>`;
+const lasna = (h) => h ? `<a href="https://lasna.reactscan.net/tx/${h}">${short(h)}</a>` : `<span class="muted">not found</span>`;
+const fmt = (x) => x.toLocaleString("en-US", { maximumFractionDigits: 2 });
+const signed = (x) => (x > 0 ? "+" : "") + x.toFixed(1);
+const median = (a) => { const s = [...a].sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
+const pct = (a, p) => { const s = [...a].sort((x, y) => x - y); return s[Math.min(s.length - 1, Math.round(p * (s.length - 1)))]; };
+
+async function rpc(url, method, params) {
+  for (let i = 0; ; i++) {
+    try {
+      const r = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }) });
+      const j = await r.json();
+      if (j.error) throw new Error(j.error.message);
+      return j.result;
+    } catch (e) { if (i === 5) throw e; await sleep(400 * 2 ** i); }
+  }
+}
+async function pool(items, n, fn) {
+  const out = []; let i = 0;
+  await Promise.all(Array.from({ length: n }, async () => { while (i < items.length) { const k = i++; out[k] = await fn(items[k]); } }));
+  return out;
+}
+const chunks = (from, to) => { const c = []; for (let lo = from; lo <= to; lo += 1000) c.push([lo, Math.min(lo + 999, to)]); return c; };
+const getLogs = (url, address, [lo, hi], topics) => rpc(url, "eth_getLogs", [{ address, fromBlock: hex(lo), toBlock: hex(hi), topics }]);
+const words = (d) => (d.slice(2).match(/.{64}/g) ?? []).map((w) => BigInt("0x" + w));
+const pad = (n) => n.toString(16).padStart(64, "0");
+
+// ---- the snapshot: every loop up to the date the list was made
+const SNAP = window.SNAPSHOT;
+const loops = SNAP.loops.map(([sym, side, why, level, vsLevel, vsCross, secs, cross, lasnaTx, close], i) => ({ n: i + 1, sym, side: side === "L" ? "LONG" : "SHORT", why: why === "s" ? "stop" : "target", level, vsLevel, vsCross, secs, cross, lasnaTx, close }));
+const secs = loops.map((l) => l.secs);
+$("stats").innerHTML = [
+  [loops.length, "loops with three hashes each"],
+  [median(secs) + " s", "median, crossing swap to closing swap"],
+  [pct(secs, 0.9) + " s", "p90 (slowest: " + Math.max(...secs) + " s)"],
+  [Math.round(100 * secs.filter((s) => s <= 2).length / secs.length) + "%", "closed within 2 s (list made " + SNAP.date + ")"],
+].map(([big, k]) => `<div class="card"><div class="big">${big}</div><div class="k">${k}</div></div>`).join("");
+const counts = [1, 2, 3].map((s) => secs.filter((x) => x === s).length);
+$("bars").innerHTML = counts.map((c, i) => `<div class="bar"><span>${i + 1} s</span><i style="width:${(100 * c / Math.max(...counts)).toFixed(1)}%"></i><span class="muted">${c} loops</span></div>`).join("");
+
+// ---- the table of every loop
+const HEAD = `<tr><th class="n">#</th><th>Market</th><th>Side</th><th>Level</th><th class="n">vs level (bps)</th><th class="n">Seconds</th><th>Crossing swap</th><th>Lasna decision</th><th>Closing swap</th></tr>`;
+const row = (l) => `<tr><td class="n">${l.n ?? ""}</td><td>${l.sym}</td><td>${l.side}</td><td>${l.why} ${fmt(l.level)}</td><td class="n">${signed(l.vsLevel)}</td><td class="n">${l.secs}</td><td>${l.cross ? uni(l.cross) : "-"}</td><td>${lasna(l.lasnaTx)}</td><td>${uni(l.close)}</td></tr>`;
+let showAll = false;
+function drawAll() {
+  const m = $("market").value, rows = loops.filter((l) => !m || l.sym === m).reverse();
+  $("all").innerHTML = HEAD + (showAll ? rows : rows.slice(0, 25)).map(row).join("");
+  $("more").textContent = showAll ? "Show the latest 25" : `Show every loop (${rows.length})`;
+}
+$("market").addEventListener("change", drawAll);
+$("more").addEventListener("click", () => { showAll = !showAll; drawAll(); });
+drawAll();
+
+// ---- live: the chains, read now
+async function live() {
+  const [head, bal, d1, d2] = await Promise.all([
+    rpc(U, "eth_getBlockByNumber", ["latest", false]),
+    rpc(L, "eth_getBalance", [REACTIVE, "latest"]),
+    rpc(L, "eth_call", [{ to: "0x8888888888888888888888888888888888888888", data: "0x2ecd4e7d" + pad(BigInt(REACTIVE)) }, "latest"]),
+    rpc(L, "eth_call", [{ to: "0x0000000000000000000000000000000000fffFfF", data: "0x2ecd4e7d" + pad(BigInt(REACTIVE)) }, "latest"]),
+  ]);
+  const lreact = Number(BigInt(bal)) / 1e18, debt = BigInt(d1) + BigInt(d2);
+  $("live").innerHTML = [
+    [`Block ${Number(head.number).toLocaleString("en-US")}`, "latest Unichain Sepolia block, " + new Date(Number(head.timestamp) * 1000).toISOString().slice(11, 19) + " UTC"],
+    [lreact.toFixed(3) + " lREACT", "held by PoolReactive on Lasna, which pays for every decision"],
+    [debt === 0n ? `<span class="ok">no debt</span>` : "in debt", "PoolReactive's debt to the Reactive system contracts (a contract in debt stops receiving events)"],
+  ].map(([big, k]) => `<div class="card"><div class="big" style="font-size:1.4rem">${big}</div><div class="k">${k}</div></div>`).join("");
+  return Number(head.number);
+}
+
+async function latest(head) {
+  const from = head - WINDOW;
+  const closes = (await pool(chunks(from, head), 4, (c) => getLogs(U, VAULT, c, [CLOSED]))).flat();
+  if (!closes.length) { $("latestNote").textContent = "No loop closed in the last six hours (an order closes only when the market moves a pool past its level). The list above has every earlier one."; return; }
+  const lHead = Number(await rpc(L, "eth_blockNumber", []));
+  const firstClose = Number(words(closes[0].data)[5]);
+  const lSpan = (head - firstClose) + 900; // Lasna makes about one block a second
+  const decided = new Map();
+  (await pool(chunks(lHead - lSpan, lHead), 4, (c) => getLogs(L, REACTIVE, c, [DECIDED]))).flat().forEach((lg) => {
+    if ([2n, 3n].includes(BigInt(lg.topics[3]))) decided.set(BigInt(lg.topics[1]), lg.transactionHash);
+  });
+  const ts = new Map(); const stamp = async (b) => { if (!ts.has(b)) ts.set(b, Number((await rpc(U, "eth_getBlockByNumber", [hex(b), false])).timestamp)); return ts.get(b); };
+  const out = await pool(closes, 3, async (lg) => {
+    const seq = BigInt(lg.topics[1]), sym = new TextDecoder().decode(Uint8Array.from(lg.topics[2].slice(2).match(/../g).map((b) => parseInt(b, 16))).filter((x) => x)).trim();
+    const [reason, exit, trigger, , trigBlock, closeBlock] = words(lg.data);
+    const pos = words(await rpc(U, "eth_call", [{ to: VAULT, data: "0x99fbab88" + pad(seq) }, "latest"]));
+    const level = Number(reason === 1n ? pos[5] : pos[6]), fill = Number(exit), long = pos[1] === 1n;
+    const swaps = await getLogs(U, PM, [Number(trigBlock), Number(trigBlock)], [SWAP, POOL[sym]]);
+    const [t0, t1] = await Promise.all([stamp(Number(trigBlock)), stamp(Number(closeBlock))]);
+    return { sym, side: long ? "LONG" : "SHORT", why: reason === 1n ? "stop" : "target", level: level / E8, vsLevel: (long ? fill - level : level - fill) * 1e4 / level, secs: t1 - t0, cross: swaps[0]?.transactionHash, lasnaTx: decided.get(seq), close: lg.transactionHash, at: t1 };
+  });
+  out.sort((a, b) => b.at - a.at);
+  $("latest").innerHTML = HEAD + out.map((l) => row({ ...l, n: "" })).join("");
+  $("latestNote").textContent = `${out.length} loops closed in the last six hours, newest first; the latest ${Math.max(0, Math.round((Date.now() / 1000 - out[0].at) / 60))} minutes ago. Each row is read from Unichain Sepolia and Lasna by this page, with the same method as tools/pool_loops.py.`;
+}
+
+(async () => {
+  try { const head = await live(); await latest(head); }
+  catch (e) { $("latestNote").textContent = "The public RPC did not answer this time (" + e.message + "). The list above and tools/pool_loops.py still work."; }
+})();
+</script>
+</body>
+</html>

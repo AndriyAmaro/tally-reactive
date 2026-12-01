@@ -11,6 +11,7 @@
 [![Foundry tests: 96 passing](https://img.shields.io/badge/Foundry%20tests-96%20passing-23784a)](#tested-like-it-matters)
 [![License: MIT](https://img.shields.io/badge/license-MIT-555)](LICENSE)
 
+**[Live page](https://tally-reactive.andrifullstackdev.workers.dev/)** &nbsp;|&nbsp;
 [Quickstart](#quickstart-one-loop-end-to-end) &nbsp;|&nbsp;
 [One loop, three hashes](#one-loop-three-hashes) &nbsp;|&nbsp;
 [Run a loop yourself](#run-a-loop-yourself) &nbsp;|&nbsp;
@@ -34,6 +35,7 @@
 
 ## Check it in 10 minutes
 
+0. **Open the [live page](https://tally-reactive.andrifullstackdev.workers.dev/).** It reads Unichain Sepolia and Reactive Lasna from your browser: the loops of the last six hours with their three hashes, whether `PoolReactive` is funded and out of debt, and all 316 loops since 2026-11-19 (source in [`site/`](site/)).
 1. **One loop, three hashes** (order 9 on the vault, a LONG on BTC, 2026-11-19): the crossing swap
    [`0x740881ba…`](https://sepolia.uniscan.xyz/tx/0x740881ba337a7f7f1512c9bf7c9777696252e8f632c69690144e3b6d3091f6e9),
    the decision on Lasna [`0xc57adb16…`](https://lasna.reactscan.net/tx/0xc57adb162e3e24510ec3a283aef79214ff3576792696376fa2a1183058c1f8d1),
@@ -382,6 +384,7 @@ test gas on Lasna and Unichain Sepolia.
 | `script/` | deployment: `deploy-v3dex.sh` (pools, then the pool loop) and the earlier deployments' scripts |
 | `tools/` | `pool_loops.py` (every loop, timed), `seconds.py` (what the seconds are worth), `align_pools.py` and `tryout_keeper.py` (the scripts behind the crossings and the orders), `mutate.py`, and the paper deployment's `trace.py` and `audit_ranges.py` |
 | `services/bridge-worker/` | the Cloudflare Worker that publishes the AI desk's verdicts (and v2's price ranges) |
+| `site/` | the live page: static files that read the chains from the browser, deployed as a Cloudflare Worker with assets (`build_data.py` makes its snapshot from `docs/loops.md`) |
 | `deployments/`, `bench/`, `docs/` | addresses of every deployment, measured loops, the paper deployment's README and figures |
 
 ## Disclosure

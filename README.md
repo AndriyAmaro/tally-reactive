@@ -32,6 +32,25 @@
   <tr><td align="right"><b>96</b></td><td>Foundry tests, 40 of them against the real Uniswap v4 PoolManager on a fork of Unichain Sepolia; CI on every push</td></tr>
 </table>
 
+## Check it in 10 minutes
+
+1. **One loop, three hashes** (order 9 on the vault, a LONG on BTC, 2026-11-19): the crossing swap
+   [`0x740881ba…`](https://sepolia.uniscan.xyz/tx/0x740881ba337a7f7f1512c9bf7c9777696252e8f632c69690144e3b6d3091f6e9),
+   the decision on Lasna [`0xc57adb16…`](https://lasna.reactscan.net/tx/0xc57adb162e3e24510ec3a283aef79214ff3576792696376fa2a1183058c1f8d1),
+   the closing swap [`0xa9738722…`](https://sepolia.uniscan.xyz/tx/0xa973872277a6a0bd9440d81e67922ef6d00df0139585e4bd44c36813213807a3);
+   the arming transaction and the full walk-through are in [one loop, three hashes](#one-loop-three-hashes).
+2. **Contracts:** [`PoolReactive`](https://lasna.reactscan.net/address/0x75db007e69e8525E304AEE259fc00992e4844e62) on Reactive Lasna,
+   [`DexVault`](https://sepolia.uniscan.xyz/address/0xA3A18819AAB2015d060BE4E63Cc6FA5fa4872Dc3) on Unichain Sepolia, which takes a close only from the
+   Reactive callback proxy `0x775c9B990ADe401060B78D0e98684eEf8d2466C1` on behalf of `PoolReactive`; the swaps happen on Uniswap v4's
+   PoolManager `0x00B036B58a818B1BC34d502D3fE730Db729e62AC`, in plain pools with no hook.
+3. **Time the loops yourself:** `python3 tools/pool_loops.py --span 43200` times the last 12 hours from public RPCs (standard library, no key, a few minutes);
+   without `--span` it rebuilds all 316 loops since 2026-11-19 (about 25 minutes), and that run's output is in [`docs/loops.md`](docs/loops.md).
+4. **Read the clock the same way for every build.** Two seconds here is two Unichain blocks of one second each, taken from block timestamps, with the
+   crossing swap and the close on the same chain. A figure in seconds from a chain with 0.2 s blocks (Base) counts five times as many blocks for the same
+   time: compare blocks and the chain's own timestamps, not bare seconds.
+5. **Every claim next to its evidence, and what this does not show:** [`docs/CLAIMS.md`](docs/CLAIMS.md) and [what this does not show](#what-this-does-not-show)
+   (the orders and the crossing swaps on these test pools are ours).
+
 ## Quickstart: one loop, end to end
 
 The whole product in three steps, each from your own terminal, with no key in this repo:

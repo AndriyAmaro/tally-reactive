@@ -1,11 +1,19 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
-  <!-- Tally Reactive: Tally Desk's receipt (the sealed verdict) and the loop it runs, Base Sepolia blue and Lasna purple -->
-  <rect width="512" height="512" rx="112" fill="#0c1018"/>
-  <g fill="none" stroke-width="34" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M314 76 H430 V404 L401 382 L372 404 L343 382 L314 404 Z" stroke="#fbbf24"/>
-    <path d="M85 236 A92 92 0 0 1 251 200" stroke="#4f8dff"/>
-    <path d="M255 276 A92 92 0 0 1 89 312" stroke="#a983ff"/>
-  </g>
-  <path d="M276 188 L240 232 L227 178 Z" fill="#4f8dff" stroke="#4f8dff" stroke-width="10" stroke-linejoin="round"/>
-  <path d="M64 324 L100 280 L113 334 Z" fill="#a983ff" stroke="#a983ff" stroke-width="10" stroke-linejoin="round"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+<defs>
+<linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1A2140"/><stop offset="1" stop-color="#090C16"/></linearGradient>
+<radialGradient id="glow" cx="0.72" cy="0.3" r="0.6"><stop offset="0" stop-color="#FF8A3D" stop-opacity="0.35"/><stop offset="1" stop-color="#FF8A3D" stop-opacity="0"/></radialGradient>
+<linearGradient id="bar" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8FD3FF"/><stop offset="1" stop-color="#6B6CFF"/></linearGradient>
+<linearGradient id="bolt" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#FF4D8D"/><stop offset="0.55" stop-color="#FF8A3D"/><stop offset="1" stop-color="#FFD84D"/></linearGradient>
+</defs>
+<rect width="512" height="512" rx="112" fill="url(#bg)"/>
+<rect width="512" height="512" rx="112" fill="url(#glow)"/>
+<g fill="url(#bar)">
+<rect x="104" y="124" width="48" height="264" rx="24"/>
+<rect x="188" y="124" width="48" height="264" rx="24"/>
+<rect x="272" y="124" width="48" height="264" rx="24"/>
+<rect x="356" y="124" width="48" height="264" rx="24"/>
+</g>
+<path d="M66 350 L226 252 L250 296 L446 160" fill="none" stroke="#0C1020" stroke-width="82" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M66 350 L226 252 L250 296 L446 160" fill="none" stroke="url(#bolt)" stroke-width="46" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="446" cy="160" r="39" fill="#FFD84D" stroke="#0C1020" stroke-width="16"/>
 </svg>

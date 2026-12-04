@@ -92,9 +92,12 @@ def main() -> None:
                     live = cancel_stale(stamp, s, b32, live)
                     free[s] = time.time()
                 if live < KEEP:  # arm at a fresh price: the aligner lets an idle pool drift further than the levels
-                    m = align_pools.DEP["markets"][s]
-                    print(stamp, align_pools.check(s, m, align_pools.pool_id(m), arming=True), flush=True)
-                    time.sleep(4)
+                    try:
+                        m = align_pools.DEP["markets"][s]
+                        print(stamp, align_pools.check(s, m, align_pools.pool_id(m), arming=True), flush=True)
+                        time.sleep(4)
+                    except Exception as err:  # a stale price still gives a loop; a skipped arming costs two hours
+                        print(stamp, s, "ERROR aligning before arming", str(err)[:300], flush=True)
                 for _ in range(KEEP - live):
                     out = cast("send", DEP["vault"], "tryout(bytes32,uint8)", b32, str(side[s]), "--rpc-url",
                                "unichain_sepolia", "--private-key", KEY)

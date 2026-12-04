@@ -64,7 +64,7 @@ The whole product in three steps, each from your own terminal, with no key in th
      --rpc-url https://sepolia.unichain.org --account <your testnet account>
    ```
    The vault sets a stop and a target 15 bps either side of the pool price.
-2. **Wait for a pool swap past either level.** On these test pools that swap usually comes from our aligner, a script that swaps a pool back to Binance's price once it has drifted more than 20 bps, checking every five minutes, so on a quiet market the wait can be an hour or more ([where the prices come from](#what-this-does-not-show)). A Reactive contract on Lasna reads that swap, decides the close in `react()`, and the vault swaps the position out: three hashes, the crossing swap, the Lasna decision, the closing swap (one real loop, hashed in full, is [one loop, three hashes](#one-loop-three-hashes)).
+2. **Wait for a pool swap past either level.** On these test pools that swap usually comes from our aligner, a script that checks every five minutes and swaps a pool back to Binance's price once it has drifted more than 20 bps with an order open on that market (100 bps with none), so on a quiet market the wait can be an hour or more ([where the prices come from](#what-this-does-not-show)). A Reactive contract on Lasna reads that swap, decides the close in `react()`, and the vault swaps the position out: three hashes, the crossing swap, the Lasna decision, the closing swap (one real loop, hashed in full, is [one loop, three hashes](#one-loop-three-hashes)).
 3. **Time it yourself:** `python3 tools/pool_loops.py` lists every loop with those three hashes and the seconds between the crossing swap and the close, from public RPCs only (full output in [every loop, timed](#every-loop-timed)).
 
 That is the loop the track grades. Everything below it (the AI desk, the two earlier deployments, the price aligner) feeds or precedes this loop and is context, not the close path.
@@ -273,9 +273,11 @@ was 576 verdicts and 574 touches, with the level still trading 3 s after the tou
 
 - **The prices are ours to move.** The pools and their liquidity are ours: tBTC, tETH, tSOL and tUSD are test tokens
   only the deployer can mint, so no other wallet holds enough to move a pool, and every crossing so far came from our
-  own swaps. `tools/align_pools.py` reads Binance's price every five minutes and, past 20 bps of drift, swaps the pool
-  to it through `PoolMirror`. It picks no outcome: it moves the pool to the market's price, and whether that crosses a
-  level is decided on Lasna, from the swap. On a real pool, traders' swaps do this job.
+  own swaps. `tools/align_pools.py` reads Binance's price every five minutes and swaps a pool to it through
+  `PoolMirror` past 20 bps of drift while an order is open on that market (or a desk position anywhere), and past
+  100 bps while nothing is; `tools/tryout_keeper.py` holds a pool to 20 bps right before arming an order on it. It picks
+  no outcome: it moves the pool to the market's price, and whether that crosses a level is decided on Lasna, from the
+  swap. On a real pool, traders' swaps do this job.
 - **So the loops measure the loop:** the seconds from a crossing swap to the close and what the close costs, not how
   deep a real market is.
 - **The orders are ours too, so far.** `tools/tryout_keeper.py` keeps one tryout armed per market, re-armed at most every two
@@ -285,7 +287,7 @@ was 576 verdicts and 574 touches, with the level still trading 3 s after the tou
 ## Funding through judging
 
 Every event `react()` handles costs `PoolReactive` about 0.012 lREACT on Lasna: each swap in a followed pool
-(aligning or closing), each order armed, each close confirmed. A loop is about four of them. Measured on 2026-11-19, the aligner at 20 bps spent about 0.16 lREACT an hour on a volatile evening. The deployer tops the contract up from the public faucet, 0.05 Sepolia ETH a day, which bridges to about 5 lREACT, and keeps a reserve on Lasna for judging. On 2026-11-19 our own aligner ran the contract into debt for about six hours; since then `tools/align_pools.py` and `tools/tryout_keeper.py` stand down while it holds less than 0.3 lREACT, so our own scripts can no longer run it dry. The balance
+(aligning or closing), each order armed, each close confirmed. A loop is about four of them. Measured on 2026-11-19, the aligner at 20 bps spent about 0.16 lREACT an hour on a volatile evening. The deployer tops the contract up from the public faucet, 0.05 Sepolia ETH a day, which bridges to about 5 lREACT, and keeps a reserve on Lasna for judging. On 2026-11-19 our own aligner ran the contract into debt for about six hours; since then `tools/align_pools.py` and `tools/tryout_keeper.py` stand down while it holds less than 0.3 lREACT, so our own scripts can no longer run it dry. In the 24 hours to 2026-12-04, with larger swings, aligning every pool at 20 bps cost about 8 lREACT, more than the faucet gives, much of it on swaps with no order open; since that day those wait for 100 bps. Replayed on the Binance prices logged on 12-03 and 12-04, the new rule makes about 143 aligning swaps a day where the old one made about 443. The balance
 and the debt are public:
 
 ```bash

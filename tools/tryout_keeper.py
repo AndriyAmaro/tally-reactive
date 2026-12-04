@@ -12,14 +12,16 @@ import sys
 import time
 from pathlib import Path
 
-CAST = str(Path.home() / ".foundry/bin/cast")
+import align_pools
+
+CAST =str(Path.home() / ".foundry/bin/cast")
 REPO = Path(__file__).resolve().parent.parent
 DEP = json.loads((REPO / "deployments/v4pool.json").read_text())
 EVERY_S = 7200  # each market re-armed at most every two hours: every loop costs the reactive contract about 4 reacts
 KEEP = 1  # 2 holds one LONG and one SHORT, so a move past 15 bps either way closes both
 # below this the reactive contract would run into debt with the system contract and stop deciding: no arming then
 MIN_REACTIVE_WEI = 3 * 10**17
-# every aligning swap moves a pool at least 20 bps, past both 15 bps levels, so a healthy order closes within the hour;
+# with an order open, an aligning swap moves its pool at least 20 bps, past a 15 bps level, so it closes within the hour;
 # one still open after this lost an event or a callback on the way (seen 2026-11-23) and is cancelled, then re-armed
 STALE_S = 4 * 3600
 ORDER_SEQ_BASE = 1 << 128
@@ -89,6 +91,10 @@ def main() -> None:
                 elif time.time() - free[s] > STALE_S:
                     live = cancel_stale(stamp, s, b32, live)
                     free[s] = time.time()
+                if live < KEEP:  # arm at a fresh price: the aligner lets an idle pool drift further than the levels
+                    m = align_pools.DEP["markets"][s]
+                    print(stamp, align_pools.check(s, m, align_pools.pool_id(m), arming=True), flush=True)
+                    time.sleep(4)
                 for _ in range(KEEP - live):
                     out = cast("send", DEP["vault"], "tryout(bytes32,uint8)", b32, str(side[s]), "--rpc-url",
                                "unichain_sepolia", "--private-key", KEY)

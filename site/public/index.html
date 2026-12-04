@@ -67,7 +67,7 @@ python3 tools/pool_loops.py                # every loop since 2026-11-19 (about 
   <h2>What this does not show</h2>
   <ul class="small">
     <li>The orders are ours: a script keeps one tryout order armed per market. The vault's <code>tryout</code> is open to any wallet, but an armed order closes only when a swap moves the pool past its level, which on these quiet test pools can take an hour or more.</li>
-    <li>The swaps that cross the levels are ours too: our aligner moves a pool back to Binance's price once it has drifted more than 20 bps. It picks no outcome; whether a swap crosses a level is decided on Lasna, from the swap.</li>
+    <li>The swaps that cross the levels are ours too: our aligner moves a pool back to Binance's price once it has drifted more than 20 bps with an order open on its market (100 bps with none). It picks no outcome; whether a swap crosses a level is decided on Lasna, from the swap.</li>
     <li>Testnets only (Unichain Sepolia pools, Reactive Lasna). Nobody else trades these pools, so a close costs only the 0.05% pool fee; a busy pool would cost more.</li>
   </ul>
 </main>
